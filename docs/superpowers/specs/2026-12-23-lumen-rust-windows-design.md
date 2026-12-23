@@ -1,6 +1,6 @@
 # Lumen v Rustu pro Windows: návrh
 
-Stav: čeká na schválení.
+Stav: schváleno 2026-12-23.
 
 ## Záměr
 
