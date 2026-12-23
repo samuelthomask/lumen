@@ -1,0 +1,59 @@
+# Otestuje a sestaví nativní Lumen (složka rust/) pro Windows. Výsledek je v artefaktu "Lumen-Windows".
+name: Rust Windows
+
+on:
+  workflow_dispatch:
+  push:
+    paths: ["rust/**", ".github/workflows/build-rust-windows.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  MPV_URL: https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261021/mpv-dev-x86_64-20261021-git-e471496c56.7z
+  MPV_SHA256: EFC719EFF3DC5954B4A5EFC800632808BCEC01CC9034940DD14E5EB7FE9EA633
+  CARGO_TERM_COLOR: never
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: rust
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            rust/target
+          key: rust-windows-${{ hashFiles('rust/Cargo.lock') }}
+          restore-keys: rust-windows-
+
+      - name: libmpv
+        run: |
+          Invoke-WebRequest $env:MPV_URL -OutFile mpv.7z
+          if ((Get-FileHash mpv.7z).Hash -ne $env:MPV_SHA256) { throw "libmpv: nesedí kontrolní součet" }
+          7z x mpv.7z -ompv | Out-Null
+
+      - name: Testy
+        run: cargo test --workspace --locked
+
+      # Stroj na GitHubu nemá grafickou kartu, OpenGL mu dodá Mesa. Do aplikace se nepřibaluje.
+      - name: Průhledné ovládání nad videem
+        run: |
+          cargo build -p lumen-player --example overlay --locked
+          Invoke-WebRequest https://github.com/pal1000/mesa-dist-win/releases/download/25.2.6/mesa3d-25.2.6-release-msvc.7z -OutFile mesa.7z
+          7z x mesa.7z -omesa | Out-Null
+          $dir = "target/debug/examples"
+          Copy-Item mpv/libmpv-2.dll, mesa/x64/*.dll $dir
+          $env:GALLIUM_DRIVER = "llvmpipe"
+          & "$dir/overlay.exe"
+          if ($LASTEXITCODE -ne 0) { throw "zkouška okna selhala ($LASTEXITCODE)" }
