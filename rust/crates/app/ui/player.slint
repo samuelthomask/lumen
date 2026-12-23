@@ -1,0 +1,179 @@
+import { Theme, Icons, T } from "theme.slint";
+import { App, Choice, Page } from "types.slint";
+import { Icon, RoundButton, Panel, Label, Pill } from "widgets.slint";
+
+component Menu inherits Panel {
+    in property <string> title;
+    in property <[Choice]> items;
+    in property <string> extra;
+    callback chosen(string);
+    callback extra-clicked;
+    width: 340px;
+    height: min(420px, 60px + items.length * 42px + (extra == "" ? 0px : 56px));
+    background: #14151df2;
+    TouchArea { }
+    VerticalLayout {
+        padding: 18px;
+        spacing: 10px;
+        Label { text: root.title; }
+        Flickable {
+            content-height: root.items.length * 42px;
+            for item[i] in root.items: Rectangle {
+                y: i * 42px;
+                height: 40px;
+                border-radius: 12px;
+                background: item.on ? #ffffff2b : area.has-hover ? Theme.glass-hover : transparent;
+                Text { x: 12px; width: parent.width - 24px; height: parent.height; vertical-alignment: center; text: item.name; color: Theme.text; font-size: 14px; overflow: elide; }
+                area := TouchArea { mouse-cursor: pointer; clicked => { root.chosen(item.id); } }
+            }
+        }
+        if root.extra != "": Pill { text: root.extra; shape: Icons.folder; clicked => { root.extra-clicked(); } }
+    }
+}
+
+component Slider inherits Rectangle {
+    in property <float> value;
+    in property <float> maximum;
+    in property <string> label;
+    callback changed-to(float);
+    property <float> shown: area.pressed ? area.target : value;
+    height: 24px;
+    accessible-role: slider;
+    accessible-label: label;
+    accessible-value: value;
+    accessible-value-minimum: 0;
+    accessible-value-maximum: maximum;
+    Rectangle {
+        height: 6px;
+        border-radius: 3px;
+        background: #ffffff33;
+        Rectangle { x: 0; border-radius: 3px; background: white; width: root.maximum > 0 ? parent.width * clamp(root.shown / root.maximum, 0, 1) : 0px; }
+    }
+    Rectangle {
+        width: 16px;
+        height: 16px;
+        border-radius: 8px;
+        background: white;
+        x: (root.maximum > 0 ? (parent.width - 16px) * clamp(root.shown / root.maximum, 0, 1) : 0px);
+    }
+    area := TouchArea {
+        property <float> target: clamp(self.mouse-x / self.width, 0, 1) * root.maximum;
+        mouse-cursor: pointer;
+        clicked => { root.changed-to(self.target); }
+    }
+}
+
+export component PlayerPage inherits Rectangle {
+    property <int> menu;
+    property <bool> awake: true;
+    property <bool> shown: awake || App.paused || menu != 0 || App.buffering;
+
+    public function wake() {
+        root.awake = true;
+        sleep.restart();
+    }
+    public function focus-keys() { keys.focus(); }
+
+    sleep := Timer { interval: 3s; running: App.page == Page.player; triggered => { root.awake = false; } }
+
+    keys := FocusScope {
+        key-pressed(event) => {
+            root.wake();
+            if event.text == " " { App.toggle-pause(); return accept; }
+            if event.text == Key.LeftArrow { App.skip(-10); return accept; }
+            if event.text == Key.RightArrow { App.skip(10); return accept; }
+            if event.text == Key.UpArrow { App.set-volume(min(200, App.volume + 5)); return accept; }
+            if event.text == Key.DownArrow { App.set-volume(max(0, App.volume - 5)); return accept; }
+            if event.text == "f" || event.text == "F" || event.text == Key.F11 { App.toggle-fullscreen(); return accept; }
+            if event.text == "m" || event.text == "M" { App.toggle-mute(); return accept; }
+            if event.text == Key.Escape {
+                if root.menu != 0 { root.menu = 0; }
+                else if App.fullscreen { App.toggle-fullscreen(); }
+                else { App.stop(); }
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    TouchArea {
+        mouse-cursor: root.shown ? default : none;
+        moved => { root.wake(); }
+        pointer-event(event) => { if event.kind == PointerEventKind.move { root.wake(); } }
+        clicked => {
+            keys.focus();
+            if root.menu != 0 { root.menu = 0; } else { App.toggle-pause(); }
+        }
+        double-clicked => { App.toggle-fullscreen(); }
+    }
+
+    if App.buffering: Text { text: T.t("Načítám…", "Loading…"); color: white; font-size: 20px; font-weight: 600; }
+
+    if root.shown: Rectangle {
+        y: 0;
+        height: 96px;
+        background: @linear-gradient(180deg, #000000b0 0%, #00000000 100%);
+        RoundButton { x: 24px; y: 20px; shape: Icons.back; label: T.t("Zpět", "Back"); clicked => { App.stop(); } }
+        VerticalLayout {
+            x: 84px;
+            y: 18px;
+            width: parent.width - 110px;
+            height: 48px;
+            alignment: center;
+            Text { text: App.playing-name; color: white; font-size: 18px; font-weight: 600; overflow: elide; }
+            if App.playing-note != "": Text { text: App.playing-note; color: Theme.dim; font-size: 13px; overflow: elide; }
+        }
+    }
+
+    if root.menu == 1: Menu {
+        x: parent.width - self.width - 40px;
+        y: parent.height - self.height - 150px;
+        title: T.t("ZVUK", "AUDIO");
+        items: App.audio-tracks;
+        chosen(id) => { App.choose-audio(id); root.menu = 0; keys.focus(); }
+    }
+    if root.menu == 2: Menu {
+        x: parent.width - self.width - 40px;
+        y: parent.height - self.height - 150px;
+        title: T.t("TITULKY", "SUBTITLES");
+        items: App.subtitle-tracks;
+        extra: T.t("Ze souboru", "From a file");
+        chosen(id) => { App.choose-subtitles(id); root.menu = 0; keys.focus(); }
+        extra-clicked => { App.subtitles-from-file(); root.menu = 0; keys.focus(); }
+    }
+
+    if root.shown: Panel {
+        x: 40px;
+        y: parent.height - 136px;
+        width: parent.width - 80px;
+        height: 104px;
+        background: #14151ddd;
+        TouchArea { moved => { root.wake(); } }
+        VerticalLayout {
+            padding: 14px;
+            padding-left: 24px;
+            padding-right: 24px;
+            spacing: 6px;
+            HorizontalLayout {
+                spacing: 14px;
+                Text { text: App.position-text; color: Theme.text; font-size: 13px; vertical-alignment: center; width: 58px; }
+                Slider { value: App.position; maximum: App.duration; label: T.t("Pozice", "Position"); changed-to(value) => { App.seek(value); keys.focus(); } }
+                Text { text: App.duration-text; color: Theme.text; font-size: 13px; vertical-alignment: center; horizontal-alignment: right; width: 58px; }
+            }
+            HorizontalLayout {
+                spacing: 10px;
+                RoundButton { shape: App.paused ? Icons.play : Icons.pause; label: App.paused ? T.t("Přehrát", "Play") : T.t("Pozastavit", "Pause"); clicked => { App.toggle-pause(); keys.focus(); } }
+                RoundButton { shape: App.muted ? Icons.muted : Icons.volume; label: T.t("Ztlumit", "Mute"); clicked => { App.toggle-mute(); keys.focus(); } }
+                VerticalLayout {
+                    alignment: center;
+                    Slider { width: 130px; value: App.volume; maximum: 200; label: T.t("Hlasitost", "Volume"); changed-to(value) => { App.set-volume(value); keys.focus(); } }
+                }
+                Text { text: round(App.volume) + " %"; color: Theme.dim; font-size: 13px; vertical-alignment: center; }
+                Rectangle { }
+                RoundButton { shape: Icons.audio; label: T.t("Zvuk", "Audio"); active: root.menu == 1; clicked => { root.menu = root.menu == 1 ? 0 : 1; } }
+                RoundButton { shape: Icons.subtitles; label: T.t("Titulky", "Subtitles"); active: root.menu == 2; clicked => { root.menu = root.menu == 2 ? 0 : 2; } }
+                RoundButton { shape: Icons.full; label: T.t("Celá obrazovka", "Fullscreen"); clicked => { App.toggle-fullscreen(); keys.focus(); } }
+            }
+        }
+    }
+}

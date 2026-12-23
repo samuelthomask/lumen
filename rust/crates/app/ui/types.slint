@@ -1,0 +1,97 @@
+export enum Page { home, discover, search, library, addons, settings, detail, player }
+
+export struct Tile { key: string, name: string, note: string, image: image, loaded: bool, progress: float }
+export struct Row { title: string, tiles: [Tile] }
+export struct Choice { id: string, name: string, on: bool }
+export struct Episode { id: string, title: string, overview: string, current: bool }
+export struct SourceRow { index: int, name: string, details: string, addon: string, quality: string, playable: bool, browser: bool }
+export struct AddonRow { id: int, name: string, version: string, description: string, enabled: bool, configurable: bool }
+export struct Hero { key: string, kind: string, name: string, facts: string, overview: string, image: image, loaded: bool }
+
+export global App {
+    in-out property <Page> page: Page.home;
+    in property <string> toast;
+    in property <bool> toast-bad;
+
+    in property <[Hero]> heroes;
+    in property <[Row]> rows;
+    in property <bool> home-loading;
+    in property <bool> home-empty;
+
+    in property <[Choice]> kinds;
+    in property <[Choice]> catalogs;
+    in property <[Choice]> genres;
+    in property <[Tile]> found;
+    in property <bool> found-loading;
+    in property <bool> found-more;
+
+    in property <string> query;
+    in property <[Tile]> results;
+    in property <bool> searching;
+    in property <[Tile]> library;
+
+    in property <Hero> title;
+    in property <image> logo;
+    in property <bool> has-logo;
+    in property <string> genres-text;
+    in property <string> cast-text;
+    in property <string> directors-text;
+    in property <bool> in-library;
+    in property <bool> title-loading;
+    in property <[Choice]> seasons;
+    in property <[Episode]> episodes;
+    in property <[SourceRow]> sources;
+    in property <string> sources-note;
+    in property <bool> sources-loading;
+    in property <[Choice]> filters;
+
+    in property <[AddonRow]> addons;
+    in property <bool> adding;
+    in property <bool> has-tmdb;
+
+    in property <string> playing-name;
+    in property <string> playing-note;
+    in property <bool> paused;
+    in property <bool> buffering;
+    in property <float> position;
+    in property <float> duration;
+    in property <string> position-text;
+    in property <string> duration-text;
+    in property <float> volume: 100;
+    in property <bool> muted;
+    in property <[Choice]> audio-tracks;
+    in property <[Choice]> subtitle-tracks;
+    in property <bool> fullscreen;
+
+    callback go(Page);
+    callback back();
+    callback open(string);
+    callback search(string);
+    callback choose-kind(string);
+    callback choose-catalog(string);
+    callback choose-genre(string);
+    callback more();
+    callback toggle-library();
+    callback choose-season(string);
+    callback choose-episode(string);
+    callback toggle-filter(string);
+    callback play(int);
+    callback open-file();
+    callback add-addons(string);
+    callback enable-addon(int, bool);
+    callback move-addon(int, bool);
+    callback remove-addon(int);
+    callback configure-addon(int);
+    callback save-tmdb(string);
+    callback set-czech(bool);
+    callback toggle-pause();
+    callback seek(float);
+    callback skip(float);
+    callback set-volume(float);
+    callback toggle-mute();
+    callback choose-audio(string);
+    callback choose-subtitles(string);
+    callback subtitles-from-file();
+    callback toggle-fullscreen();
+    callback stop();
+}

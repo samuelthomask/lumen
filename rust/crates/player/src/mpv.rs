@@ -261,16 +261,27 @@ impl Player {
     }
 
     pub fn command(&self, args: &[&str]) -> Result<(), PlayerError> {
-        self.run(args, |pointers| unsafe { (self.api.command)(self.handle, pointers) })
+        self.run(args, |pointers| unsafe {
+            (self.api.command)(self.handle, pointers)
+        })
     }
 
     /// Nečeká na výsledek, takže síť nezdrží rozhraní.
     fn command_async(&self, id: u64, args: &[&str]) -> Result<(), PlayerError> {
-        self.run(args, |pointers| unsafe { (self.api.command_async)(self.handle, id, pointers) })
+        self.run(args, |pointers| unsafe {
+            (self.api.command_async)(self.handle, id, pointers)
+        })
     }
 
-    fn run(&self, args: &[&str], call: impl FnOnce(*mut *const c_char) -> c_int) -> Result<(), PlayerError> {
-        let args = args.iter().map(|arg| c_string(arg)).collect::<Result<Vec<_>, _>>()?;
+    fn run(
+        &self,
+        args: &[&str],
+        call: impl FnOnce(*mut *const c_char) -> c_int,
+    ) -> Result<(), PlayerError> {
+        let args = args
+            .iter()
+            .map(|arg| c_string(arg))
+            .collect::<Result<Vec<_>, _>>()?;
         let mut pointers: Vec<_> = args.iter().map(|arg| arg.as_ptr()).collect();
         pointers.push(ptr::null());
         self.check(call(pointers.as_mut_ptr()))
@@ -298,7 +309,11 @@ impl Player {
             let event = unsafe { &*(self.api.wait_event)(self.handle, 0.0) };
             match event.id {
                 EVENT_NONE => return events,
-                EVENT_FILE_LOADED => events.push(Event::Loaded),
+                EVENT_FILE_LOADED => {
+                    // Hlavičky patří jen serveru s videem, titulky mohou být odjinud.
+                    let _ = self.command(&["change-list", "http-header-fields", "clr", ""]);
+                    events.push(Event::Loaded);
+                }
                 EVENT_COMMAND_REPLY if event.userdata == ADD_SUBTITLES && event.error < 0 => {
                     events.push(Event::SubtitlesFailed);
                 }

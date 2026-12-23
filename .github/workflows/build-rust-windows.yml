@@ -57,3 +57,18 @@ jobs:
           $env:GALLIUM_DRIVER = "llvmpipe"
           & "$dir/overlay.exe"
           if ($LASTEXITCODE -ne 0) { throw "zkouška okna selhala ($LASTEXITCODE)" }
+
+      - name: Sestavení
+        env:
+          LUMEN_TMDB_KEY: ${{ secrets.LUMEN_TMDB_KEY }}
+        run: |
+          cargo build --release -p lumen --locked
+          New-Item dist/Lumen -ItemType Directory -Force | Out-Null
+          Copy-Item target/release/lumen.exe dist/Lumen/Lumen.exe
+          Copy-Item mpv/libmpv-2.dll dist/Lumen
+          Copy-Item LICENSE.txt, crates/app/ui/fonts/Inter-LICENSE-OFL.txt, ../installer/THIRD-PARTY-SOURCES.md dist/Lumen
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lumen-Windows
+          path: rust/dist

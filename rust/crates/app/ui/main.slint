@@ -1,7 +1,110 @@
-export component App inherits Window {
-    in property <bool> playing;
-    preferred-width: 900px; preferred-height: 500px;
-    background: playing ? transparent : #060609;
-    Rectangle { x: 40px; y: parent.height - 120px; width: parent.width - 80px; height: 80px; border-radius: 24px; background: #101018c0;
-        Text { text: "OVLADANI"; color: white; font-size: 28px; } }
+import { Theme, Icons, T } from "theme.slint";
+import { App, Page } from "types.slint";
+import { Icon, RoundButton, Panel, Field } from "widgets.slint";
+import { HomePage, DiscoverPage, SearchPage, LibraryPage, AddonsPage, SettingsPage, DetailPage } from "pages.slint";
+import { PlayerPage } from "player.slint";
+
+export { App, T, Page }
+
+component NavItem inherits Rectangle {
+    in property <string> text;
+    in property <string> shape;
+    in property <Page> page;
+    property <bool> on: App.page == page;
+    height: 50px;
+    border-radius: 16px;
+    background: on ? #ffffffeb : touch.has-hover || focus.has-focus ? Theme.glass-hover : transparent;
+    accessible-role: tab;
+    accessible-label: text;
+    accessible-action-default => { App.go(root.page); }
+    Icon { x: 16px; shape: root.shape; fill: root.on ? Theme.base : Theme.text; }
+    Text { x: 54px; text: root.text; color: root.on ? Theme.base : Theme.text; font-size: 16px; font-weight: 600; }
+    focus := FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.Return { App.go(root.page); return accept; }
+            return reject;
+        }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { App.go(root.page); } }
+}
+
+export component Main inherits Window {
+    title: "Lumen";
+    icon: @image-url("lumen.png");
+    preferred-width: 1280px;
+    preferred-height: 800px;
+    min-width: 960px;
+    min-height: 600px;
+    default-font-family: "Inter";
+    // Při přehrávání je okno průhledné a pod ním leží okno s videem.
+    background: App.page == Page.player ? transparent : Theme.base;
+
+    public function focus-player() {
+        player.wake();
+        player.focus-keys();
+    }
+
+    public function focus-detail() { detail.focus(); }
+
+    if App.page != Page.player: Rectangle { background: @radial-gradient(circle, #0a84ff22 0%, #06060900 70%); x: root.width * 0.35; y: -root.height * 0.8; width: root.width; height: root.height * 1.4; }
+
+    Rectangle {
+        visible: App.page != Page.player && App.page != Page.detail;
+        Panel {
+            x: 16px;
+            y: 16px;
+            width: 216px;
+            height: parent.height - 32px;
+            background: #14151da0;
+            VerticalLayout {
+                padding: 14px;
+                spacing: 8px;
+                alignment: start;
+                Rectangle { height: 52px; Text { x: 14px; text: "Lumen"; color: white; font-size: 21px; font-weight: 600; } }
+                NavItem { text: T.t("Domů", "Home"); shape: Icons.home; page: Page.home; }
+                NavItem { text: T.t("Objevit", "Discover"); shape: Icons.compass; page: Page.discover; }
+                NavItem { text: T.t("Knihovna", "Library"); shape: Icons.library; page: Page.library; }
+                NavItem { text: T.t("Doplňky", "Addons"); shape: Icons.puzzle; page: Page.addons; }
+                NavItem { text: T.t("Nastavení", "Settings"); shape: Icons.sliders; page: Page.settings; }
+            }
+        }
+        Field {
+            x: 256px + (parent.width - 256px - self.width) / 2;
+            y: 20px;
+            width: min(460px, parent.width - 420px);
+            hint: T.t("Vyhledat nebo vložit odkaz", "Search or paste a link");
+            shape: Icons.search;
+            accepted(text) => { App.search(text); }
+        }
+        RoundButton { x: parent.width - 68px; y: 20px; shape: Icons.full; label: T.t("Celá obrazovka", "Fullscreen"); clicked => { App.toggle-fullscreen(); } }
+        Rectangle {
+            x: 256px;
+            y: 84px;
+            width: parent.width - 256px;
+            height: parent.height - 84px;
+            clip: true;
+            HomePage { visible: App.page == Page.home; }
+            DiscoverPage { visible: App.page == Page.discover; }
+            SearchPage { visible: App.page == Page.search; }
+            LibraryPage { visible: App.page == Page.library; }
+            AddonsPage { visible: App.page == Page.addons; }
+            SettingsPage { visible: App.page == Page.settings; }
+        }
+    }
+    detail := DetailPage { visible: App.page == Page.detail; }
+    player := PlayerPage { visible: App.page == Page.player; }
+
+    if App.toast != "": Rectangle {
+        x: (root.width - self.width) / 2;
+        y: App.page == Page.player ? 96px : root.height - self.height - 32px;
+        width: min(message.preferred-width + 48px, root.width - 64px);
+        height: 48px;
+        border-radius: 24px;
+        background: #262833f5;
+        border-width: 1px;
+        border-color: App.toast-bad ? Theme.bad : Theme.line;
+        accessible-role: text;
+        accessible-label: App.toast;
+        message := Text { text: App.toast; color: Theme.text; font-size: 14px; font-weight: 500; overflow: elide; width: min(self.preferred-width, parent.width - 48px); }
+    }
 }
