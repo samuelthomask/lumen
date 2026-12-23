@@ -51,6 +51,7 @@ export global App {
 
     in property <string> playing-name;
     in property <string> playing-note;
+    in property <string> playing-info;
     in property <bool> paused;
     in property <bool> buffering;
     in property <float> position;
@@ -89,6 +90,7 @@ export global App {
     callback skip(float);
     callback set-volume(float);
     callback toggle-mute();
+    callback toggle-info();
     callback choose-audio(string);
     callback choose-subtitles(string);
     callback subtitles-from-file();

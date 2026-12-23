@@ -97,6 +97,7 @@ impl Lumen {
         self.app(|app| {
             app.set_playing_name(request.title.name.as_str().into());
             app.set_playing_note(request.label.as_str().into());
+            app.set_playing_info("".into());
             app.set_buffering(true);
             app.set_paused(false);
             app.set_position(0.0);
@@ -297,6 +298,9 @@ impl Lumen {
                 }
             }
         }
+        if self.app(|app| !app.get_playing_info().is_empty()) {
+            self.show_info();
+        }
         if self.playback.borrow().saved.elapsed() >= SAVE_EVERY {
             self.save_position();
         }
@@ -394,6 +398,55 @@ impl Lumen {
         let muted = !self.app(|app| app.get_muted());
         self.app(|app| app.set_muted(muted));
         self.with_player(|player| drop(player.set_flag("mute", muted)));
+    }
+
+    pub fn toggle_info(&self) {
+        if self.app(|app| app.get_playing_info().is_empty()) {
+            self.show_info();
+        } else {
+            self.app(|app| app.set_playing_info("".into()));
+        }
+    }
+
+    /// Technický stav obrazu pro hledání chyb. Záměrně bez adresy videa.
+    fn show_info(&self) {
+        let mut lines = Vec::new();
+        self.with_player(|player| {
+            let get = |name| player.get(name).unwrap_or_else(|| "–".into());
+            lines = vec![
+                format!(
+                    "Video: {} {}×{}",
+                    get("video-codec"),
+                    get("video-params/w"),
+                    get("video-params/h")
+                ),
+                format!(
+                    "HDR: {} → {}",
+                    get("video-params/gamma"),
+                    get("video-target-params/gamma")
+                ),
+                format!(
+                    "Výstup: {} / {} ({})",
+                    get("current-vo"),
+                    get("current-gpu-context"),
+                    get("vo-configured")
+                ),
+                format!("Dekodér: {}", get("hwdec-current")),
+                format!(
+                    "Displej: {} Hz, zahozeno {}",
+                    get("display-fps"),
+                    get("frame-drop-count")
+                ),
+            ];
+        });
+        if let Some(ui) = self.ui.upgrade() {
+            let (size, scale) = (ui.window().size(), ui.window().scale_factor());
+            lines.push(format!(
+                "Okno: {}×{}, měřítko {scale:.2}",
+                size.width, size.height
+            ));
+        }
+        self.app(|app| app.set_playing_info(lines.join("\n").into()));
     }
 
     pub fn toggle_fullscreen(&self) {

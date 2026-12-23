@@ -43,6 +43,13 @@ mod windows {
     }
 
     pub fn run() {
+        let mut settings = slint::wgpu_30::WGPUSettings::default();
+        settings.backends = slint::wgpu_30::wgpu::Backends::DX12;
+        slint::BackendSelector::new()
+            .renderer_name("femtovg-wgpu".into())
+            .require_wgpu_30(slint::wgpu_30::WGPUConfiguration::Automatic(settings))
+            .select()
+            .unwrap();
         let probe = Probe::new().unwrap();
         probe.show().unwrap();
         let state = Rc::new(RefCell::new(None));

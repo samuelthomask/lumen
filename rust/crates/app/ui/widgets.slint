@@ -173,7 +173,7 @@ export component Card inherits Rectangle {
         padding: 14px;
         spacing: 2px;
         Text { text: root.tile.name; color: white; font-size: 16px; font-weight: 600; overflow: elide; }
-        if root.tile.note != "": Text { text: root.tile.note; color: Theme.dim; font-size: 12px; overflow: elide; }
+        if root.tile.note != "": Text { text: root.tile.note; color: Theme.dim; font-size: 13px; overflow: elide; }
     }
     if tile.progress > 0: Rectangle {
         y: parent.height - 4px;

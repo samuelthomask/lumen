@@ -17,9 +17,16 @@ raw-window-handle = "0.6"
 reqwest.workspace = true
 rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "tokio"] }
 serde_json.workspace = true
-slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-femtovg", "raw-window-handle-06", "unstable-winit-030"] }
+slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "raw-window-handle-06", "unstable-winit-030"] }
 tokio.workspace = true
 webbrowser = "1"
+
+# Průhledné okno nad videem umí ve Windows spolehlivě jen Direct3D 12.
+[target.'cfg(windows)'.dependencies]
+slint = { version = "1.19", default-features = false, features = ["renderer-femtovg-wgpu", "unstable-wgpu-30"] }
+
+[target.'cfg(not(windows))'.dependencies]
+slint = { version = "1.19", default-features = false, features = ["renderer-femtovg"] }
 
 [build-dependencies]
 slint-build = "1.19"

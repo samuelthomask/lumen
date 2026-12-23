@@ -280,7 +280,7 @@ export component DetailPage inherits FocusScope {
                             alignment: center;
                             spacing: 4px;
                             Text { text: episode.title; color: Theme.text; font-size: 15px; font-weight: 600; overflow: elide; }
-                            if episode.overview != "": Text { text: episode.overview; color: Theme.dim; font-size: 12px; overflow: elide; }
+                            if episode.overview != "": Text { text: episode.overview; color: Theme.dim; font-size: 13px; overflow: elide; }
                         }
                         pick := TouchArea { mouse-cursor: pointer; clicked => { App.choose-episode(episode.id); } }
                     }
@@ -297,10 +297,10 @@ export component DetailPage inherits FocusScope {
                 if App.sources-note != "": Body { font-size: 13px; text: App.sources-note; }
                 if App.sources-loading: Body { text: T.t("Hledám zdroje…", "Looking for sources…"); }
                 Flickable {
-                    content-height: App.sources.length * 98px;
+                    content-height: App.sources.length * 126px;
                     for source[i] in App.sources: Rectangle {
-                        y: i * 98px;
-                        height: 92px;
+                        y: i * 126px;
+                        height: 120px;
                         width: parent.width;
                         clip: true;
                         border-radius: 14px;
@@ -319,12 +319,12 @@ export component DetailPage inherits FocusScope {
                             VerticalLayout {
                                 spacing: 3px;
                                 alignment: center;
-                                Text { text: source.name; color: Theme.text; font-size: 14px; font-weight: 600; overflow: elide; }
-                                Text { text: source.details; color: Theme.dim; font-size: 12px; overflow: elide; max-height: 32px; }
+                                Text { text: source.name; color: Theme.text; font-size: 15px; font-weight: 600; overflow: elide; }
+                                Text { text: source.details; color: Theme.dim; font-size: 13px; overflow: elide; max-height: 66px; }
                                 Text {
                                     text: source.addon + (source.browser ? " · " + T.t("otevře prohlížeč", "opens browser") : source.playable ? "" : " · " + T.t("bez přímého odkazu, nejde přehrát", "no direct link, cannot be played"));
                                     color: Theme.faint;
-                                    font-size: 11px;
+                                    font-size: 12px;
                                     overflow: elide;
                                 }
                             }

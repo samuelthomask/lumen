@@ -6,6 +6,7 @@ mod detail;
 mod images;
 mod lumen;
 mod playback;
+mod zoom;
 
 slint::include_modules!();
 
@@ -14,10 +15,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .worker_threads(4)
         .enable_all()
         .build()?;
+    // OpenGL průhlednost okna na skutečných kartách nezaručuje a místo videa je černá.
+    // Direct3D 12 ji má přes kompozici přímo od Windows.
+    #[cfg(windows)]
+    {
+        use slint::wgpu_30::{WGPUConfiguration, WGPUSettings, wgpu::Backends};
+        let mut settings = WGPUSettings::default();
+        settings.backends = Backends::DX12;
+        slint::BackendSelector::new()
+            .renderer_name("femtovg-wgpu".into())
+            .require_wgpu_30(WGPUConfiguration::Automatic(settings))
+            .select()?;
+    }
     let ui = Main::new()?;
+    zoom::follow_window(&ui);
     let lumen = lumen::Lumen::new(&ui, runtime.handle().clone())?;
     lumen.connect();
     lumen.start();
+    // `Lumen.exe video.mkv` rovnou přehrává.
+    if let Some(video) = std::env::args().nth(1) {
+        lumen.spawn(async move |lumen| lumen.play_link(&video));
+    }
     ui.run()?;
     lumen.stop_playing();
     drop(lumen);

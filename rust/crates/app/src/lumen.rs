@@ -227,6 +227,7 @@ impl Lumen {
         on!(on_skip, |lumen, seconds| lumen.skip(f64::from(seconds)));
         on!(on_set_volume, |lumen, volume| lumen.set_volume(volume));
         on!(on_toggle_mute, |lumen| lumen.toggle_mute());
+        on!(on_toggle_info, |lumen| lumen.toggle_info());
         on!(on_choose_audio, |lumen, id| lumen.choose_audio(&id));
         on!(on_choose_subtitles, |lumen, id| lumen.choose_subtitles(&id));
         on!(on_subtitles_from_file, |lumen| lumen.subtitles_from_file());

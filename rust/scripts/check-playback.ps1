@@ -1,0 +1,49 @@
+# Pustí v Lumenu červené video a z obrazovky přečte, jestli je opravdu vidět:
+# v okně, na celé obrazovce i po návratu.
+param([string]$Exe)
+$ErrorActionPreference = "Stop"
+Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+Add-Type @"
+using System; using System.Runtime.InteropServices;
+public struct Box { public int L, T, R, B; }
+public static class Win {
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr w, out Box b);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr w);
+  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+}
+"@
+[Win]::SetProcessDPIAware() | Out-Null
+$env:LUMEN_DATA = Join-Path ([IO.Path]::GetTempPath()) "lumen-check"
+
+function Get-Pixels($window) {
+  $box = New-Object Box
+  [Win]::GetWindowRect($window, [ref]$box) | Out-Null
+  $shot = New-Object Drawing.Bitmap ($box.R - $box.L), ($box.B - $box.T)
+  [Drawing.Graphics]::FromImage($shot).CopyFromScreen($box.L, $box.T, 0, 0, $shot.Size)
+  $middle = $shot.GetPixel($shot.Width / 2, $shot.Height / 2)
+  # Panel ovládání dole je tmavý, video pod ním červené.
+  $panel = $shot.GetPixel($shot.Width / 2, $shot.Height - 60)
+  [pscustomobject]@{ Size = $shot.Size; Middle = $middle; Panel = $panel }
+}
+
+$app = Start-Process $Exe "av://lavfi:color=c=red:s=1280x720" -PassThru
+try {
+  Start-Sleep 12
+  foreach ($step in "okno", "celá obrazovka", "zpět v okně") {
+    $app.Refresh()
+    if ($app.HasExited) { throw "Lumen skončil s kódem $($app.ExitCode)" }
+    [Win]::SetForegroundWindow($app.MainWindowHandle) | Out-Null
+    if ($step -ne "okno") { [Windows.Forms.SendKeys]::SendWait("f"); Start-Sleep 5 }
+    $hidden = Get-Pixels $app.MainWindowHandle
+    [Windows.Forms.SendKeys]::SendWait("m"); Start-Sleep -Milliseconds 700
+    $shown = Get-Pixels $app.MainWindowHandle
+    echo "::notice::${step} $($shown.Size): video $($hidden.Middle), ovládání $($shown.Panel)"
+    if ($hidden.Middle.R -lt 200 -or $hidden.Middle.G -gt 60) { throw "${step}: video není vidět" }
+    if ($shown.Panel.R -gt 120) { throw "${step}: ovládání není vidět" }
+  }
+  if (-not (Test-Path $env:LUMEN_DATA/lumen.db)) { throw "data se neuložila" }
+  $app.CloseMainWindow() | Out-Null
+  if (-not $app.WaitForExit(10000)) { throw "Lumen se nezavřel" }
+} finally {
+  if (-not $app.HasExited) { $app.Kill() }
+}

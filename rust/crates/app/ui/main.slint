@@ -33,8 +33,10 @@ export component Main inherits Window {
     icon: @image-url("lumen.png");
     preferred-width: 1280px;
     preferred-height: 800px;
-    min-width: 960px;
-    min-height: 600px;
+    // Nejmenší okno je pořád stejně velké, i když je rozhraní zvětšené.
+    in property <float> zoom: 1;
+    min-width: 960px / zoom;
+    min-height: 600px / zoom;
     default-font-family: "Inter";
     // Při přehrávání je okno průhledné a pod ním leží okno s videem.
     background: App.page == Page.player ? transparent : Theme.base;

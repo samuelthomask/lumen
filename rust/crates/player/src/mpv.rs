@@ -101,6 +101,8 @@ struct Api {
     command: unsafe extern "C" fn(Handle, *mut *const c_char) -> c_int,
     command_async: unsafe extern "C" fn(Handle, u64, *mut *const c_char) -> c_int,
     set_property: unsafe extern "C" fn(Handle, *const c_char, c_int, *mut c_void) -> c_int,
+    get_property_string: unsafe extern "C" fn(Handle, *const c_char) -> *mut c_char,
+    free: unsafe extern "C" fn(*mut c_void),
     observe: unsafe extern "C" fn(Handle, u64, *const c_char, c_int) -> c_int,
     wait_event: unsafe extern "C" fn(Handle, c_double) -> *mut RawEvent,
     error_string: unsafe extern "C" fn(c_int) -> *const c_char,
@@ -136,6 +138,8 @@ impl Api {
             command: symbol!(b"mpv_command\0"),
             command_async: symbol!(b"mpv_command_async\0"),
             set_property: symbol!(b"mpv_set_property\0"),
+            get_property_string: symbol!(b"mpv_get_property_string\0"),
+            free: symbol!(b"mpv_free\0"),
             observe: symbol!(b"mpv_observe_property\0"),
             wait_event: symbol!(b"mpv_wait_event\0"),
             error_string: symbol!(b"mpv_error_string\0"),
@@ -285,6 +289,20 @@ impl Player {
         let mut pointers: Vec<_> = args.iter().map(|arg| arg.as_ptr()).collect();
         pointers.push(ptr::null());
         self.check(call(pointers.as_mut_ptr()))
+    }
+
+    /// Hodnota vlastnosti mpv jako text, `None` když teď není k dispozici.
+    pub fn get(&self, name: &str) -> Option<String> {
+        let name = CString::new(name).ok()?;
+        unsafe {
+            let value = (self.api.get_property_string)(self.handle, name.as_ptr());
+            if value.is_null() {
+                return None;
+            }
+            let text = CStr::from_ptr(value).to_string_lossy().into_owned();
+            (self.api.free)(value.cast());
+            Some(text)
+        }
     }
 
     pub fn set_str(&self, name: &str, value: &str) -> Result<(), PlayerError> {

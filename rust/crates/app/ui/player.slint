@@ -86,6 +86,7 @@ export component PlayerPage inherits Rectangle {
             if event.text == Key.DownArrow { App.set-volume(max(0, App.volume - 5)); return accept; }
             if event.text == "f" || event.text == "F" || event.text == Key.F11 { App.toggle-fullscreen(); return accept; }
             if event.text == "m" || event.text == "M" { App.toggle-mute(); return accept; }
+            if event.text == "i" || event.text == "I" { App.toggle-info(); return accept; }
             if event.text == Key.Escape {
                 if root.menu != 0 { root.menu = 0; }
                 else if App.fullscreen { App.toggle-fullscreen(); }
@@ -123,6 +124,15 @@ export component PlayerPage inherits Rectangle {
             Text { text: App.playing-name; color: white; font-size: 18px; font-weight: 600; overflow: elide; }
             if App.playing-note != "": Text { text: App.playing-note; color: Theme.dim; font-size: 13px; overflow: elide; }
         }
+    }
+
+    if App.playing-info != "": Panel {
+        x: 40px;
+        y: 104px;
+        width: info.preferred-width + 40px;
+        height: info.preferred-height + 32px;
+        background: #14151ddd;
+        info := Text { text: App.playing-info; color: Theme.text; font-size: 14px; }
     }
 
     if root.menu == 1: Menu {
