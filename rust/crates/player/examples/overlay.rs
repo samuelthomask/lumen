@@ -43,6 +43,8 @@ mod windows {
     }
 
     pub fn run() {
+        // Stroj na GitHubu nemá grafickou kartu.
+        unsafe { std::env::set_var("SLINT_WGPU_CPU", "1") };
         let mut settings = slint::wgpu_30::WGPUSettings::default();
         settings.backends = slint::wgpu_30::wgpu::Backends::DX12;
         slint::BackendSelector::new()
