@@ -49,6 +49,8 @@ pub enum Event {
     Buffering(bool),
     Tracks(Vec<Track>),
     Hdr(bool),
+    /// Titulky se nepodařilo načíst.
+    SubtitlesFailed,
 }
 
 type Handle = *mut c_void;
@@ -59,9 +61,12 @@ const FORMAT_INT64: c_int = 4;
 const FORMAT_DOUBLE: c_int = 5;
 
 const EVENT_NONE: c_int = 0;
+const EVENT_COMMAND_REPLY: c_int = 5;
 const EVENT_END_FILE: c_int = 7;
 const EVENT_FILE_LOADED: c_int = 8;
 const EVENT_PROPERTY_CHANGE: c_int = 22;
+
+const ADD_SUBTITLES: u64 = 1;
 
 const END_EOF: c_int = 0;
 const END_ERROR: c_int = 4;
@@ -94,6 +99,7 @@ struct Api {
     set_option: unsafe extern "C" fn(Handle, *const c_char, c_int, *mut c_void) -> c_int,
     set_option_string: unsafe extern "C" fn(Handle, *const c_char, *const c_char) -> c_int,
     command: unsafe extern "C" fn(Handle, *mut *const c_char) -> c_int,
+    command_async: unsafe extern "C" fn(Handle, u64, *mut *const c_char) -> c_int,
     set_property: unsafe extern "C" fn(Handle, *const c_char, c_int, *mut c_void) -> c_int,
     observe: unsafe extern "C" fn(Handle, u64, *const c_char, c_int) -> c_int,
     wait_event: unsafe extern "C" fn(Handle, c_double) -> *mut RawEvent,
@@ -128,6 +134,7 @@ impl Api {
             set_option: symbol!(b"mpv_set_option\0"),
             set_option_string: symbol!(b"mpv_set_option_string\0"),
             command: symbol!(b"mpv_command\0"),
+            command_async: symbol!(b"mpv_command_async\0"),
             set_property: symbol!(b"mpv_set_property\0"),
             observe: symbol!(b"mpv_observe_property\0"),
             wait_event: symbol!(b"mpv_wait_event\0"),
@@ -165,6 +172,7 @@ impl Player {
             ("target-colorspace-hint", "yes"),
             ("volume-max", "200"),
             ("network-timeout", "30"),
+            ("subs-with-matching-audio", "no"),
         ] {
             player.option(name, value);
         }
@@ -231,7 +239,7 @@ impl Player {
     }
 
     pub fn stop(&self) {
-        let _ = self.command(&["stop"]);
+        let _ = self.command_async(0, &["stop"]);
     }
 
     pub fn seek(&self, seconds: f64) {
@@ -249,17 +257,23 @@ impl Player {
 
     /// Přidá titulky ze souboru nebo adresy a rovnou je zapne.
     pub fn add_subtitles(&self, url: &str, title: &str, lang: &str) -> Result<(), PlayerError> {
-        self.command(&["sub-add", url, "select", title, lang])
+        self.command_async(ADD_SUBTITLES, &["sub-add", url, "select", title, lang])
     }
 
     pub fn command(&self, args: &[&str]) -> Result<(), PlayerError> {
-        let args = args
-            .iter()
-            .map(|arg| c_string(arg))
-            .collect::<Result<Vec<_>, _>>()?;
+        self.run(args, |pointers| unsafe { (self.api.command)(self.handle, pointers) })
+    }
+
+    /// Nečeká na výsledek, takže síť nezdrží rozhraní.
+    fn command_async(&self, id: u64, args: &[&str]) -> Result<(), PlayerError> {
+        self.run(args, |pointers| unsafe { (self.api.command_async)(self.handle, id, pointers) })
+    }
+
+    fn run(&self, args: &[&str], call: impl FnOnce(*mut *const c_char) -> c_int) -> Result<(), PlayerError> {
+        let args = args.iter().map(|arg| c_string(arg)).collect::<Result<Vec<_>, _>>()?;
         let mut pointers: Vec<_> = args.iter().map(|arg| arg.as_ptr()).collect();
         pointers.push(ptr::null());
-        self.check(unsafe { (self.api.command)(self.handle, pointers.as_mut_ptr()) })
+        self.check(call(pointers.as_mut_ptr()))
     }
 
     pub fn set_str(&self, name: &str, value: &str) -> Result<(), PlayerError> {
@@ -285,6 +299,9 @@ impl Player {
             match event.id {
                 EVENT_NONE => return events,
                 EVENT_FILE_LOADED => events.push(Event::Loaded),
+                EVENT_COMMAND_REPLY if event.userdata == ADD_SUBTITLES && event.error < 0 => {
+                    events.push(Event::SubtitlesFailed);
+                }
                 EVENT_END_FILE => {
                     let end = unsafe { &*event.data.cast::<RawEndFile>() };
                     match end.reason {

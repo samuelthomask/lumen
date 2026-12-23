@@ -74,7 +74,8 @@ async fn errors_never_contain_the_url() {
     let silent = serve(|_| None).await;
     assert_eq!(client.manifest(&silent).await.unwrap_err(), Error::Timeout);
     let nobody = AddonUrl::parse("http://127.0.0.1:1/tajny-klic").unwrap();
-    let error = client.manifest(&nobody).await.unwrap_err();
+    // Windows odmítne spojení až asi po dvou sekundách, proto běžný limit.
+    let error = Client::default().manifest(&nobody).await.unwrap_err();
     assert_eq!(error, Error::Offline);
     assert!(!format!("{error} {error:?}").contains("tajny"));
 }
