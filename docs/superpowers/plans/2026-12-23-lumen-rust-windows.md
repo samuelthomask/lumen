@@ -4,6 +4,8 @@
 
 **Goal:** Nativní Lumen pro Windows v Rustu, který používá addony vložené adresou.
 
+> Stav: úkoly 1–7 hotové, instalátor čeká na ověření přehrávače uživatelem.
+
 **Architecture:** Cargo workspace `rust/`: malé knihovny bez UI a aplikace ve Slintu. mpv kreslí do vlastního
 okna přesně pod hlavním oknem; při přehrávání je pozadí hlavního okna průhledné.
 

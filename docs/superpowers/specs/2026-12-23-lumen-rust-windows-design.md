@@ -75,7 +75,7 @@ a po pádu obnovit při dalším startu.
 - Addon neodpoví do 15 s nebo vrátí nesmysl: ostatní běží dál a u něj je krátká hláška.
 - Adresa addonu může obsahovat osobní klíč. Ukládá se šifrovaně přes Windows DPAPI a nikdy není v logu,
   hlášce ani repozitáři; ukazuje se jen název addonu.
-- Klíč TMDB se zadává při sestavení proměnnou `LUMEN_TMDB_KEY`. Bez něj fungují jen katalogy addonů.
+- Klíč TMDB se zadává v Nastavení (uloží se šifrovaně), nebo při sestavení proměnnou `LUMEN_TMDB_KEY`. Bez něj fungují jen katalogy addonů.
 
 ## Testy
 

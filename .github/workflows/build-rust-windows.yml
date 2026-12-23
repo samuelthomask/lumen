@@ -56,6 +56,25 @@ jobs:
           Copy-Item mpv/libmpv-2.dll dist/Lumen
           Copy-Item LICENSE.txt, crates/app/ui/fonts/Inter-LICENSE-OFL.txt, ../installer/THIRD-PARTY-SOURCES.md dist/Lumen
 
+      # Spustí hotový balíček (s OpenGL od Mesy bokem) a ověří, že se otevře okno.
+      - name: Spuštění aplikace
+        run: |
+          Invoke-WebRequest https://github.com/pal1000/mesa-dist-win/releases/download/25.2.6/mesa3d-25.2.6-release-msvc.7z -OutFile mesa.7z
+          7z x mesa.7z -omesa | Out-Null
+          Copy-Item dist/Lumen smoke -Recurse
+          Copy-Item mesa/x64/opengl32.dll, mesa/x64/libgallium_wgl.dll smoke
+          $env:GALLIUM_DRIVER = "llvmpipe"
+          $env:LUMEN_DATA = "$PWD/smoke-data"
+          $app = Start-Process smoke/Lumen.exe -PassThru
+          Start-Sleep 12
+          $app.Refresh()
+          if ($app.HasExited) { throw "Lumen skončil s kódem $($app.ExitCode)" }
+          if ($app.MainWindowTitle -ne "Lumen") { throw "okno se neotevřelo: '$($app.MainWindowTitle)'" }
+          if (-not (Test-Path smoke-data/lumen.db)) { throw "data se neuložila" }
+          $app.CloseMainWindow() | Out-Null
+          if (-not $app.WaitForExit(10000)) { throw "Lumen se nezavřel" }
+          echo "::notice::Lumen se spustil a zavřel, kód $($app.ExitCode)"
+
       - uses: actions/upload-artifact@v4
         with:
           name: Lumen-Windows
