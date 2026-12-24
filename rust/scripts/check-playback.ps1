@@ -27,7 +27,8 @@ function Get-Pixels($window) {
   [pscustomobject]@{ Size = $shot.Size; Middle = $middle; Panel = $panel }
 }
 
-$app = Start-Process $Exe "av://lavfi:color=c=red:s=1280x720" -PassThru
+# Čtvercové video má černé pruhy jen po stranách, pod lištou je vždy obraz.
+$app = Start-Process $Exe "av://lavfi:color=c=red:s=720x720" -PassThru
 try {
   Start-Sleep 10
   # Celé okno musí být na obrazovce, jinak není co číst.
