@@ -74,6 +74,12 @@ export global App {
     in property <[Choice]> subtitle-tracks;
     in property <bool> fullscreen;
     in property <bool> maximized;
+    in property <string> version;
+    // Prázdné = nic nového.
+    in property <string> update-version;
+    in property <bool> update-checking;
+    in property <bool> update-running;
+    in property <float> update-progress;
 
     callback go(Page);
     callback back();
@@ -110,6 +116,9 @@ export global App {
     callback subtitles-from-file();
     callback toggle-fullscreen();
     callback stop();
+    callback check-update();
+    callback install-update();
+    callback hide-update();
     callback drag-window();
     callback minimize-window();
     callback maximize-window();

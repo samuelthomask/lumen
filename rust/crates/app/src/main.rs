@@ -7,6 +7,7 @@ mod images;
 mod look;
 mod lumen;
 mod playback;
+mod update;
 mod zoom;
 
 slint::include_modules!();
@@ -35,7 +36,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let lumen = lumen::Lumen::new(&ui, runtime.handle().clone())?;
     lumen.connect();
     lumen.start();
-    // `Lumen.exe video.mkv` rovnou přehrává.
+    // `LumenPlayer.exe video.mkv` rovnou přehrává.
     if let Some(video) = std::env::args().nth(1) {
         lumen.spawn(async move |lumen| lumen.play_link(&video));
     }

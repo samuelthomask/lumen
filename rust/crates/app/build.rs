@@ -3,9 +3,9 @@ fn main() {
 
     #[cfg(windows)]
     winresource::WindowsResource::new()
-        .set_icon("../../../shell/res/lumen.ico")
-        .set("ProductName", "Lumen")
-        .set("FileDescription", "Lumen")
+        .set_icon("../../brand/lumen-player.ico")
+        .set("ProductName", "Lumen Player")
+        .set("FileDescription", "Lumen Player")
         .compile()
         .expect("ikonu se nepodařilo přidat");
 }

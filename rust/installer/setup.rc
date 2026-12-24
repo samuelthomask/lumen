@@ -1,0 +1,29 @@
+#include <windows.h>
+#ifndef LUMEN_NUMBERS
+#define LUMEN_NUMBERS 0,0,0,0
+#endif
+1 ICON "../brand/lumen-player.ico"
+101 RCDATA "../dist/payload.zip"
+102 RCDATA "fonts/Inter-Regular.ttf"
+103 RCDATA "fonts/Inter-SemiBold.ttf"
+1 VERSIONINFO
+ FILEVERSION LUMEN_NUMBERS
+ PRODUCTVERSION LUMEN_NUMBERS
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040504b0"
+    BEGIN
+      VALUE "CompanyName", L"Samuel Thomas Kone\x010dn\x00fd (samuelthomask)"
+      VALUE "FileDescription", "Lumen Player Setup"
+      VALUE "ProductName", "Lumen Player"
+      VALUE "LegalCopyright", L"\x00a9 Samuel Thomas Kone\x010dn\x00fd (samuelthomask)"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x405, 1200
+  END
+END

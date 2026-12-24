@@ -210,7 +210,7 @@ export component AddonsPage inherits Scroll {
         }
     }
     if App.addons.length == 0: Body { text: T.t("Žádný doplněk zatím nemáš.", "You have no addons yet."); }
-    Body { font-size: 13px; color: Theme.faint; text: T.t("Lumen žádný obsah ani doplňky neobsahuje. Za doplňky, které přidáš, odpovídáš ty.", "Lumen contains no content and no addons. You are responsible for the addons you add."); }
+    Body { font-size: 13px; color: Theme.faint; text: T.t("Lumen Player žádný obsah ani doplňky neobsahuje. Za doplňky, které přidáš, odpovídáš ty.", "Lumen Player contains no content and no addons. You are responsible for the addons you add."); }
 }
 
 component StyleCard inherits VerticalLayout {
@@ -331,7 +331,18 @@ export component SettingsPage inherits Scroll {
         Pill { text: T.t("Uložit", "Save"); primary: true; clicked => { App.save-tmdb(key.text); key.text = ""; } }
     }
     Label { text: T.t("O APLIKACI", "ABOUT"); }
-    Body { font-size: 13px; text: T.t("Lumen je přehrávač a sám žádný obsah nenabízí. Tento produkt používá TMDB API, ale není schválen ani certifikován TMDB. Video přehrává mpv.", "Lumen is a player and offers no content itself. This product uses the TMDB API but is not endorsed or certified by TMDB. Video is played by mpv."); }
+    HorizontalLayout {
+        spacing: 14px;
+        alignment: start;
+        VerticalLayout { alignment: center; Text { text: "Lumen Player " + App.version; color: Theme.text; font-size: 17px; font-weight: 600; } }
+        Pill {
+            text: App.update-checking ? T.t("Zjišťuji…", "Checking…") : App.update-version != "" ? T.t("Aktualizovat na ", "Update to ") + App.update-version : T.t("Zkontrolovat aktualizace", "Check for updates");
+            primary: App.update-version != "";
+            enabled: !App.update-checking && !App.update-running;
+            clicked => { if App.update-version != "" { App.install-update(); } else { App.check-update(); } }
+        }
+    }
+    Body { font-size: 13px; text: T.t("Lumen Player je přehrávač a sám žádný obsah nenabízí. Tento produkt používá TMDB API, ale není schválen ani certifikován TMDB. Video přehrává mpv.", "Lumen Player is a player and offers no content itself. This product uses the TMDB API but is not endorsed or certified by TMDB. Video is played by mpv."); }
 }
 
 export component DetailPage inherits FocusScope {

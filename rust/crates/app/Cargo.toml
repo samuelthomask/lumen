@@ -16,7 +16,9 @@ lumen-store.workspace = true
 raw-window-handle = "0.6"
 reqwest.workspace = true
 rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "tokio"] }
+serde.workspace = true
 serde_json.workspace = true
+sha2 = "0.10"
 slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "raw-window-handle-06", "unstable-winit-030"] }
 tokio.workspace = true
 webbrowser = "1"

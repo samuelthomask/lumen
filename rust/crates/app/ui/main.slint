@@ -1,6 +1,6 @@
 import { Theme, Icons, T } from "theme.slint";
 import { App, Page, Hero } from "types.slint";
-import { Icon, RoundButton } from "widgets.slint";
+import { Icon, RoundButton, Chip } from "widgets.slint";
 import { HomePage, DiscoverPage, SearchPage, LibraryPage, AddonsPage, SettingsPage, DetailPage } from "pages.slint";
 import { PlayerPage } from "player.slint";
 
@@ -66,6 +66,46 @@ component Dock inherits Rectangle {
     }
 }
 
+// Nabídka nové verze. Po kliknutí ukazuje stahování, zbytek udělá instalátor.
+component UpdateCard inherits Rectangle {
+    property <bool> on: App.update-version != "" && App.page != Page.player;
+    property <float> show: on ? 1 : 0;
+    animate show { duration: root.on ? (Theme.motion ? 360ms : 0ms) : Theme.leave; easing: Theme.ease-enter; }
+    out property <float> rise: show;
+    opacity: show;
+    visible: show > 0;
+    width: 400px;
+    height: 118px;
+    border-radius: 26px;
+    background: Theme.raised;
+    border-width: 1px;
+    border-color: Theme.line;
+    clip: true;
+    TouchArea { }
+    Image { x: 18px; y: 18px; width: 44px; height: 44px; source: @image-url("lumen.png"); }
+    Text { x: 74px; y: 20px; width: parent.width - 130px; text: App.update-running ? T.t("Stahuji aktualizaci…", "Downloading the update…") : T.t("Je tu nová verze ", "A new version is here: ") + App.update-version; color: Theme.text; font-size: 16px; font-weight: 600; overflow: elide; }
+    Text { x: 74px; y: 43px; width: parent.width - 92px; text: App.update-running ? T.t("Lumen Player se pak sám znovu spustí.", "Lumen Player will then restart itself.") : T.t("Nastavení, knihovna i doplňky zůstanou.", "Settings, library and addons stay."); color: Theme.dim; font-size: 13px; overflow: elide; }
+    if !App.update-running: HorizontalLayout {
+        x: 74px;
+        y: 69px;
+        width: self.preferred-width;
+        height: 36px;
+        spacing: 8px;
+        Chip { text: T.t("Aktualizovat", "Update"); on: true; clicked => { App.install-update(); } }
+        Chip { text: T.t("Později", "Later"); clicked => { App.hide-update(); } }
+    }
+    if App.update-running: Rectangle {
+        x: 74px;
+        y: 84px;
+        width: parent.width - 98px;
+        height: 6px;
+        border-radius: 3px;
+        background: Theme.glass-hover;
+        clip: true;
+        Rectangle { x: 0; width: parent.width * App.update-progress; background: Theme.accent; }
+    }
+}
+
 // Jedna vrstva jeviště: obraz přes celé okno, který při příchodu lehce ustoupí.
 component Backdrop inherits Image {
     in property <Hero> hero;
@@ -104,7 +144,7 @@ component Sheet inherits Rectangle {
 }
 
 export component Main inherits Window {
-    title: "Lumen";
+    title: "Lumen Player";
     icon: @image-url("lumen.png");
     preferred-width: 1280px;
     preferred-height: 800px;
@@ -183,7 +223,7 @@ export component Main inherits Window {
                 height: 84px;
                 opacity: clamp(1 - root.scrolled / 60px, 0, 1);
                 visible: self.opacity > 0;
-                Text { x: 64px; text: "Lumen"; color: Theme.text; font-size: 22px; font-weight: 600; letter-spacing: -0.4px; }
+                Text { x: 64px; text: "Lumen Player"; color: Theme.text; font-size: 22px; font-weight: 600; letter-spacing: -0.4px; }
             }
         }
         detail-sheet := Sheet {
@@ -193,6 +233,7 @@ export component Main inherits Window {
         }
         dock := Dock { up: root.browsing; x: (parent.width - self.width) / 2; y: parent.height - 96px + (1 - self.rise) * 40px; }
         player := PlayerPage { visible: App.page == Page.player; corner: root.corner; }
+        UpdateCard { x: parent.width - self.width - 24px; y: parent.height - self.height - (parent.width < 1400px && App.page != Page.detail ? 120px : 24px) + (1 - self.rise) * 30px; }
 
         Rectangle {
             property <float> up: App.toast-on ? 1 : 0;
@@ -222,7 +263,16 @@ export component Main inherits Window {
             moved => { if self.pressed { App.drag-window(); } }
             double-clicked => { App.maximize-window(); }
         }
-        WindowButtons {
+        // Ve světlém vzhledu by se tmavé ikony na tmavém obraze ztratily.
+        if Theme.light: Rectangle {
+            x: buttons.x - 6px;
+            y: buttons.y - 4px;
+            width: buttons.width + 12px;
+            height: buttons.height + 8px;
+            border-radius: self.height / 2;
+            background: #ffffffb0;
+        }
+        buttons := WindowButtons {
             property <float> show: App.page == Page.player ? player.hud : 1;
             x: parent.width - self.width - 20px;
             y: 18px;

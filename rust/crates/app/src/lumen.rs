@@ -43,6 +43,7 @@ pub struct Lumen {
     pages: RefCell<Vec<Page>>,
     toast: Timer,
     pub resize: Timer,
+    pub update: RefCell<Option<crate::update::Update>>,
 }
 
 impl Lumen {
@@ -68,6 +69,7 @@ impl Lumen {
             pages: RefCell::default(),
             toast: Timer::default(),
             resize: Timer::default(),
+            update: RefCell::default(),
         }))
     }
 
@@ -77,6 +79,7 @@ impl Lumen {
         self.load_addons();
         self.apply_language();
         self.refresh_library();
+        self.check_update(false);
     }
 
     /// Spustí práci mimo vlákno rozhraní a počká na výsledek, aniž by rozhraní stálo.
@@ -270,6 +273,9 @@ impl Lumen {
                 let _ = ui.hide();
             }
         });
+        on!(on_check_update, |lumen| lumen.check_update(true));
+        on!(on_install_update, |lumen| lumen.install_update());
+        on!(on_hide_update, |lumen| lumen.hide_update());
         on!(on_stop, |lumen| lumen.leave_player());
         on!(on_save_tmdb, |lumen, key| {
             if lumen

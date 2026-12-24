@@ -1,16 +1,16 @@
-# Otestuje a sestaví nativní Lumen (složka rust/) pro Windows. Výsledek je v artefaktu "Lumen-Windows".
+# Otestuje a sestaví Lumen Player pro Windows a vyzkouší instalátor. Značka v* (třeba v1.0.0) z něj udělá vydání.
 name: Rust Windows
 
 on:
   workflow_dispatch:
   push:
-    paths: ["rust/**", ".github/workflows/build-rust-windows.yml"]
+    paths: ["rust/crates/**", "rust/installer/**", "rust/scripts/**", "rust/Cargo.*", ".github/workflows/build-rust-windows.yml"]
 
 permissions:
   contents: read
 
 concurrency:
-  group: rust-windows-${{ github.ref }}
+  group: windows-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -53,39 +53,43 @@ jobs:
           RUSTFLAGS: -C target-feature=+crt-static
         run: |
           cargo build --release -p lumen --locked
-          New-Item dist/Lumen -ItemType Directory -Force | Out-Null
-          Copy-Item target/release/lumen.exe dist/Lumen/Lumen.exe
-          Copy-Item mpv/libmpv-2.dll dist/Lumen
-          Copy-Item LICENSE.txt, crates/app/ui/fonts/Inter-LICENSE-OFL.txt, ../installer/THIRD-PARTY-SOURCES.md dist/Lumen
+          $folder = "dist/Lumen Player"
+          New-Item $folder -ItemType Directory -Force | Out-Null
+          Copy-Item target/release/lumen.exe "$folder/LumenPlayer.exe"
+          Copy-Item mpv/libmpv-2.dll $folder
+          Copy-Item LICENSE.txt, crates/app/ui/fonts/Inter-LICENSE-OFL.txt, THIRD-PARTY-SOURCES.md $folder
 
       - name: Instalátor
-        run: |
-          $version = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages.Where({ $_.name -eq "lumen" }).version
-          & "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe" /Q "/DAppVersion=$version" installer/lumen.iss
-          if ($LASTEXITCODE -ne 0) { throw "instalátor se nesestavil" }
+        run: ./installer/build.ps1
 
-      # Nainstaluje Lumen tak, jak ho dostane uživatel, pustí v něm červené video a zase ho odinstaluje.
-      - name: Instalace a přehrávání
+      # Nainstaluje Lumen Player tak, jak ho dostane uživatel, pustí v něm červené video,
+      # aktualizuje ho za běhu a zase odinstaluje.
+      - name: Instalace, přehrávání a aktualizace
         run: |
-          $folder = "$env:LOCALAPPDATA/Programs/Lumen Player"
-          $setup = Start-Process dist/setup/Lumen-Setup.exe "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /TASKS=desktop" -Wait -PassThru
-          if ($setup.ExitCode -ne 0) { throw "instalace skončila s kódem $($setup.ExitCode)" }
+          $setup = "dist/setup/Lumen-Player-Setup.exe"
+          $folder = "$env:LOCALAPPDATA\Programs\Lumen Player"
+          $exe = "$folder\LumenPlayer.exe"
           $links = "$([Environment]::GetFolderPath('Programs'))/Lumen Player.lnk", "$([Environment]::GetFolderPath('Desktop'))/Lumen Player.lnk"
-          foreach ($file in @("$folder/Lumen.exe", "$folder/libmpv-2.dll") + $links) { if (-not (Test-Path $file)) { throw "chybí $file" } }
-          ./scripts/check-playback.ps1 "$folder/Lumen.exe"
-          Start-Process "$folder/unins000.exe" "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait
-          Start-Sleep 3
-          foreach ($file in @("$folder/Lumen.exe") + $links) { if (Test-Path $file) { throw "po odinstalaci zůstalo $file" } }
+          $code = (Start-Process $setup "/S" -Wait -PassThru).ExitCode
+          if ($code -ne 0) { throw "instalace skončila s kódem $code" }
+          foreach ($file in @($exe, "$folder/libmpv-2.dll", "$folder/Uninstall.exe") + $links) { if (-not (Test-Path $file)) { throw "chybí $file" } }
+          ./scripts/check-playback.ps1 $exe
+          $old = Start-Process $exe -PassThru
+          Start-Sleep 5
+          $code = (Start-Process $setup "/S /UPDATE /D=`"$folder`"" -PassThru | ForEach-Object { $_.WaitForExit(); $_.ExitCode })
+          if ($code -ne 0) { throw "aktualizace skončila s kódem $code" }
+          Start-Sleep 5
+          $new = Get-Process LumenPlayer -ErrorAction SilentlyContinue
+          if (-not $old.HasExited -or -not $new) { throw "aplikace se po aktualizaci znovu nespustila" }
+          Start-Process "$folder/Uninstall.exe" "/uninstall /S" -Wait
+          Start-Sleep 6
+          if (Get-Process LumenPlayer -ErrorAction SilentlyContinue) { throw "aplikace po odinstalaci pořád běží" }
+          foreach ($file in @($folder) + $links) { if (Test-Path $file) { throw "po odinstalaci zůstalo $file" } }
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Lumen-Instalator
+          name: Lumen-Player-Setup
           path: rust/dist/setup
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Lumen-Windows
-          path: rust/dist/Lumen
 
   overlay:
     runs-on: windows-latest
@@ -118,3 +122,4 @@ jobs:
           Copy-Item mpv/libmpv-2.dll $dir
           & "$dir/overlay.exe"
           if ($LASTEXITCODE -ne 0) { throw "zkouška okna selhala ($LASTEXITCODE)" }
+

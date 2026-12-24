@@ -1,4 +1,4 @@
-# Pustí v Lumenu červené video a z obrazovky přečte, jestli je opravdu vidět:
+# Pustí v Lumen Playeru červené video a z obrazovky přečte, jestli je opravdu vidět:
 # v okně, na celé obrazovce i po návratu.
 param([string]$Exe)
 $ErrorActionPreference = "Stop"
