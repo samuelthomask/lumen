@@ -3,7 +3,6 @@
 use std::rc::Rc;
 
 use lumen_addons::{AddonUrl, Error, Manifest};
-use slint::{ModelRc, VecModel};
 
 use crate::AddonRow;
 use crate::Page;
@@ -43,7 +42,7 @@ impl Lumen {
             })
             .collect();
         *self.addons.borrow_mut() = addons;
-        self.app(|app| app.set_addons(ModelRc::new(VecModel::from(rows))));
+        self.app(|app| app.set_addons(crate::browse::patch(app.get_addons(), rows)));
     }
 
     /// Zapnuté addony, které mají k tomuto titulu co říct.

@@ -1,38 +1,56 @@
 import { Theme, Icons, T } from "theme.slint";
 import { App, Page, Hero } from "types.slint";
-import { Icon, RoundButton, Pill, Chip, Chips, Field, Shelf, Grid, Panel, Label, Body, Heading, Toggle } from "widgets.slint";
+import { Icon, RoundButton, Pill, Chip, Chips, Field, Shelf, Grid, Panel, Label, Body, Heading, Toggle, Loading, Skeleton, Rise, Stepper, HudSettings } from "widgets.slint";
 
 component Banner inherits Rectangle {
-    property <int> current;
-    property <int> index: App.heroes.length == 0 ? 0 : mod(current, App.heroes.length);
-    property <Hero> hero: App.heroes[index];
+    property <int> index: App.heroes.length == 0 ? 0 : mod(App.hero-index, App.heroes.length);
     height: 440px;
     border-radius: 30px;
     clip: true;
-    background: #14151d;
-    Timer { interval: 9s; running: App.page == Page.home && App.heroes.length > 1; triggered => { root.current += 1; } }
-    if hero.loaded: Image { source: root.hero.image; image-fit: cover; vertical-alignment: top; width: 100%; height: 100%; }
-    Rectangle { background: @linear-gradient(90deg, #06060999 0%, #06060900 70%); }
-    Panel {
-        x: 32px;
-        y: parent.height - self.height - 32px;
-        width: min(620px, parent.width - 64px);
-        height: info.preferred-height;
-        background: #14151dc4;
-        info := VerticalLayout {
-            padding: 28px;
-            spacing: 10px;
-            Label { text: root.hero.kind; }
-            Text { text: root.hero.name; color: white; font-size: 36px; font-weight: 600; overflow: elide; }
-            Text { text: root.hero.facts; color: Theme.text; font-size: 14px; font-weight: 500; overflow: elide; }
-            Rectangle {
-                height: 64px;
-                clip: true;
-                Body { width: parent.width; height: parent.height; text: root.hero.overview; overflow: elide; vertical-alignment: top; }
-            }
-            HorizontalLayout {
-                alignment: start;
-                Pill { text: T.t("Detail", "Details"); shape: Icons.play; primary: true; clicked => { App.open(root.hero.key); } }
+    background: Theme.placeholder;
+    // Pod myší se nepřepíná, ať text neuteče při čtení.
+    Timer { interval: 9s; running: App.page == Page.home && App.heroes.length > 1 && !over.has-hover; triggered => { App.hero-index += 1; } }
+    over := TouchArea { }
+    for hero[i] in App.heroes: Rectangle {
+        property <bool> on: i == root.index;
+        opacity: on ? 1 : 0;
+        visible: self.opacity > 0;
+        animate opacity { duration: Theme.slow; easing: ease-in-out; }
+        Image {
+            source: hero.image;
+            image-fit: cover;
+            vertical-alignment: top;
+            width: 100%;
+            height: 100%;
+            opacity: hero.loaded ? 1 : 0;
+            animate opacity { duration: Theme.slow; easing: ease-out; }
+        }
+        Rectangle { background: @linear-gradient(90deg, #06060999 0%, #06060900 70%); }
+        Rectangle {
+            x: parent.on ? 32px : 8px;
+            animate x { duration: Theme.slow; easing: Theme.ease-enter; }
+            y: parent.height - self.height - 32px;
+            width: min(620px, parent.width - 64px);
+            height: info.preferred-height;
+            border-radius: 26px;
+            border-width: 1px;
+            border-color: #ffffff1f;
+            background: #14151db0;
+            info := VerticalLayout {
+                padding: 28px;
+                spacing: 10px;
+                Label { text: hero.kind; color: #ffffff8c; }
+                Text { text: hero.name; color: white; font-size: 36px; font-weight: 600; overflow: elide; }
+                Text { text: hero.facts; color: #fffffff0; font-size: 14px; font-weight: 500; overflow: elide; }
+                Rectangle {
+                    height: 64px;
+                    clip: true;
+                    Body { width: parent.width; height: parent.height; text: hero.overview; color: #ffffffa8; overflow: elide; vertical-alignment: top; }
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    Pill { text: T.t("Detail", "Details"); shape: Icons.play; primary: true; clicked => { App.open(hero.key); } }
+                }
             }
         }
     }
@@ -41,12 +59,13 @@ component Banner inherits Rectangle {
         y: parent.height - 40px;
         width: self.preferred-width;
         height: 10px;
-        spacing: 10px;
+        spacing: 8px;
         for item[i] in App.heroes: Rectangle {
-            width: 10px;
+            width: i == root.index ? 26px : 10px;
+            animate width, background { duration: Theme.enter; easing: Theme.ease-enter; }
             border-radius: 5px;
             background: i == root.index ? white : #ffffff66;
-            TouchArea { clicked => { root.current = i; } }
+            TouchArea { mouse-cursor: pointer; clicked => { App.hero-index = i; } }
         }
     }
 }
@@ -58,7 +77,8 @@ export component HomePage inherits Flickable {
         padding-bottom: 32px;
         spacing: 26px;
         alignment: start;
-        if App.heroes.length > 0: Banner { }
+        if App.heroes.length > 0: Rise { Banner { } }
+        if App.home-loading && App.heroes.length == 0: Skeleton { height: 440px; border-radius: 30px; }
         if App.home-empty: Panel {
             height: 250px;
             VerticalLayout {
@@ -76,7 +96,11 @@ export component HomePage inherits Flickable {
             }
         }
         for row in App.rows: Shelf { shelf: row; }
-        if App.home-loading: Body { text: T.t("Načítám…", "Loading…"); }
+        if App.home-loading: HorizontalLayout {
+            height: 158px;
+            spacing: 14px;
+            for i in 4: Skeleton { border-radius: 16px; }
+        }
     }
 }
 
@@ -92,7 +116,7 @@ export component DiscoverPage inherits Flickable {
         Chips { items: App.catalogs; chosen(id) => { App.choose-catalog(id); } }
         if App.genres.length > 0: Chips { items: App.genres; chosen(id) => { App.choose-genre(id); } }
         Grid { tiles: App.found; }
-        if App.found-loading: Body { text: T.t("Načítám…", "Loading…"); }
+        if App.found-loading: Loading { text: T.t("Načítám…", "Loading…"); }
         if !App.found-loading && App.found.length == 0: Body { text: T.t("Tady nic není.", "Nothing here."); }
         if App.found-more && !App.found-loading: HorizontalLayout {
             alignment: center;
@@ -110,7 +134,7 @@ export component SearchPage inherits Flickable {
         alignment: start;
         Heading { text: T.t("Výsledky pro", "Results for") + " „" + App.query + "“"; }
         Grid { tiles: App.results; }
-        if App.searching: Body { text: T.t("Hledám…", "Searching…"); }
+        if App.searching: Loading { text: T.t("Hledám…", "Searching…"); }
         if !App.searching && App.results.length == 0: Body { text: T.t("Nic se nenašlo.", "Nothing found."); }
     }
 }
@@ -176,6 +200,70 @@ export component AddonsPage inherits Flickable {
     }
 }
 
+component StyleCard inherits VerticalLayout {
+    in property <int> index;
+    in property <string> name;
+    property <bool> on: App.look.style == index;
+    spacing: 8px;
+    Rectangle {
+        width: 132px;
+        height: 82px;
+        border-radius: 16px;
+        background: Theme.bases[root.index];
+        border-width: 2px;
+        border-color: root.on ? Theme.accent : touch.has-hover ? Theme.faint : Theme.line;
+        transform-scale: touch.pressed ? 0.96 : 1;
+        animate transform-scale { duration: Theme.press; easing: Theme.ease-enter; }
+        animate border-color { duration: Theme.quick; easing: ease; }
+        accessible-role: button;
+        accessible-label: root.name;
+        accessible-checked: root.on;
+        accessible-action-default => { App.set-look("style", root.index); }
+        Rectangle { x: 10px; y: 10px; width: 26px; height: 62px; border-radius: 8px; background: Theme.panels[root.index].mix(#808090, 0.85); }
+        Rectangle { x: 44px; y: 10px; width: 78px; height: 36px; border-radius: 8px; background: Theme.accent; }
+        Rectangle { x: 44px; y: 54px; width: 35px; height: 18px; border-radius: 6px; background: Theme.panels[root.index].mix(#808090, 0.85); }
+        Rectangle { x: 87px; y: 54px; width: 35px; height: 18px; border-radius: 6px; background: Theme.panels[root.index].mix(#808090, 0.85); }
+        touch := TouchArea { mouse-cursor: pointer; clicked => { App.set-look("style", root.index); } }
+    }
+    Text { text: root.name; color: root.on ? Theme.text : Theme.dim; font-size: 14px; font-weight: 500; horizontal-alignment: center; }
+}
+
+component Swatch inherits Rectangle {
+    in property <color> shade;
+    in property <int> index;
+    property <bool> on: App.look.accent == index;
+    width: 40px;
+    height: 40px;
+    accessible-role: button;
+    accessible-label: T.t("Barva", "Color") + " " + (index + 1);
+    accessible-checked: on;
+    accessible-action-default => { App.set-look("accent", root.index); }
+    Rectangle {
+        border-radius: 20px;
+        border-width: 2px;
+        border-color: root.on ? root.shade : root.shade.with-alpha(0);
+        animate border-color { duration: Theme.quick; easing: ease; }
+    }
+    Rectangle {
+        width: 28px;
+        height: 28px;
+        border-radius: 14px;
+        background: root.shade;
+        transform-scale: touch.pressed ? 0.9 : touch.has-hover ? 1.1 : 1;
+        animate transform-scale { duration: Theme.quick; easing: Theme.ease-enter; }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { App.set-look("accent", root.index); } }
+}
+
+component Switch inherits HorizontalLayout {
+    in property <string> name;
+    in property <string> text;
+    in property <bool> on;
+    height: 40px;
+    Text { text: root.text; color: Theme.text; font-size: 15px; vertical-alignment: center; horizontal-stretch: 1; }
+    VerticalLayout { alignment: center; Toggle { on: root.on; label: root.text; toggled(on) => { App.set-look(root.name, on ? 1 : 0); } } }
+}
+
 export component SettingsPage inherits Flickable {
     content-height: content.preferred-height;
     content := VerticalLayout {
@@ -191,6 +279,43 @@ export component SettingsPage inherits Flickable {
             Chip { text: "Čeština"; on: T.cs; clicked => { App.set-czech(true); } }
             Chip { text: "English"; on: !T.cs; clicked => { App.set-czech(false); } }
         }
+        Label { text: T.t("VZHLED", "APPEARANCE"); }
+        HorizontalLayout {
+            alignment: start;
+            spacing: 12px;
+            StyleCard { index: 0; name: T.t("Půlnoc", "Midnight"); }
+            StyleCard { index: 1; name: T.t("Černá", "Black"); }
+            StyleCard { index: 2; name: T.t("Grafit", "Graphite"); }
+            StyleCard { index: 3; name: T.t("Světlá", "Light"); }
+        }
+        HorizontalLayout {
+            alignment: start;
+            spacing: 12px;
+            for shade[i] in Theme.accents: Swatch { shade: shade; index: i; }
+        }
+        Panel {
+            HorizontalLayout {
+                padding: 24px;
+                spacing: 48px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 8px;
+                    alignment: start;
+                    Label { text: T.t("CELÁ APLIKACE", "WHOLE APP"); }
+                    Stepper { name: "size"; label: T.t("Velikost rozhraní", "Interface size"); value: App.look.size; shown: App.look.size + " %"; step: 10; least: 60; most: 160; }
+                    Switch { name: "ambient"; text: T.t("Nádech podle filmu", "Tint from the movie"); on: App.look.ambient; }
+                    Switch { name: "motion"; text: T.t("Animace", "Animations"); on: App.look.motion; }
+                }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 8px;
+                    alignment: start;
+                    Label { text: T.t("OVLÁDÁNÍ PŘEHRÁVAČE", "PLAYER CONTROLS"); }
+                    HudSettings { }
+                }
+            }
+        }
+        HorizontalLayout { alignment: start; Pill { text: T.t("Vrátit výchozí vzhled", "Reset appearance"); clicked => { App.reset-look(); } } }
         Label { text: T.t("KATALOG TMDB", "TMDB CATALOG"); }
         Body { text: App.has-tmdb ? T.t("Klíč je nastavený. Nový klíč ho nahradí.", "A key is set. A new one replaces it.") : T.t("Bezplatný klíč získáš na themoviedb.org v nastavení účtu, sekce API.", "Get a free key at themoviedb.org, in account settings under API."); }
         HorizontalLayout {
@@ -208,12 +333,22 @@ export component DetailPage inherits FocusScope {
         if event.text == Key.Escape || event.text == Key.Backspace { App.back(); return accept; }
         return reject;
     }
-    if App.title.loaded: Image { source: App.title.image; image-fit: cover; vertical-alignment: top; width: 100%; height: 100%; }
-    Rectangle { background: @linear-gradient(90deg, #060609e6 0%, #060609a0 60%, #060609c8 100%); }
+    in property <bool> active;
+    Image {
+        source: App.title.image;
+        image-fit: cover;
+        vertical-alignment: top;
+        width: 100%;
+        height: 100%;
+        opacity: App.title.loaded ? 1 : 0;
+        animate opacity { duration: App.title.loaded ? Theme.slow : 0ms; easing: ease-out; }
+    }
+    Rectangle { background: @linear-gradient(90deg, Theme.base.with-alpha(0.88) 0%, Theme.base.with-alpha(0.58) 60%, Theme.base.with-alpha(0.76) 100%); }
     RoundButton { x: 24px; y: 20px; shape: Icons.back; label: T.t("Zpět", "Back"); clicked => { App.back(); } }
     HorizontalLayout {
         x: 24px;
-        y: 80px;
+        y: root.active ? 80px : 100px;
+        animate y { duration: root.active ? Theme.enter : Theme.leave; easing: Theme.ease-enter; }
         width: parent.width - 48px;
         height: parent.height - 104px;
         spacing: 20px;
@@ -230,11 +365,12 @@ export component DetailPage inherits FocusScope {
                     padding: 32px;
                     spacing: 12px;
                     alignment: start;
-                    if App.has-logo: HorizontalLayout {
+                    if App.has-logo && !Theme.light: HorizontalLayout {
                         alignment: start;
                         Image { source: App.logo; height: 110px; width: min(360px, 110px * self.source.width / max(1, self.source.height)); image-fit: contain; }
                     }
-                    if !App.has-logo: Text { text: App.title.name; color: white; font-size: 34px; font-weight: 600; wrap: word-wrap; }
+                    // Loga bývají bílá, na světlém pozadí by nebyla vidět.
+                    if !App.has-logo || Theme.light: Text { text: App.title.name; color: Theme.text; font-size: 34px; font-weight: 600; wrap: word-wrap; }
                     Text { text: App.title.facts; color: Theme.text; font-size: 16px; font-weight: 600; wrap: word-wrap; }
                     HorizontalLayout {
                         alignment: start;
@@ -252,7 +388,7 @@ export component DetailPage inherits FocusScope {
                     if App.cast-text != "": Body { text: App.cast-text; }
                     if App.directors-text != "": Label { text: T.t("TVŮRCI", "DIRECTED BY"); }
                     if App.directors-text != "": Body { text: App.directors-text; }
-                    if App.title-loading: Body { text: T.t("Načítám…", "Loading…"); }
+                    if App.title-loading: Loading { text: T.t("Načítám…", "Loading…"); }
                 }
             }
         }
@@ -270,7 +406,14 @@ export component DetailPage inherits FocusScope {
                         height: 70px;
                         width: parent.width;
                         border-radius: 14px;
-                        background: episode.current ? #ffffff2b : pick.has-hover ? Theme.glass-hover : Theme.glass;
+                        background: episode.current ? Theme.accent.with-alpha(0.32) : pick.has-hover ? Theme.glass-hover : Theme.glass;
+                        transform-scale: pick.pressed ? 0.98 : 1;
+                        animate transform-scale { duration: Theme.press; easing: Theme.ease-enter; }
+                        animate background { duration: Theme.quick; easing: ease; }
+                        property <float> birth: 0;
+                        animate birth { duration: Theme.enter; delay: Theme.motion ? min(i, 8) * 30ms : 0ms; easing: Theme.ease-enter; }
+                        init => { self.birth = 1; }
+                        opacity: self.birth;
                         accessible-role: button;
                         accessible-label: episode.title;
                         accessible-action-default => { App.choose-episode(episode.id); }
@@ -295,7 +438,7 @@ export component DetailPage inherits FocusScope {
                 spacing: 14px;
                 Chips { items: App.filters; chosen(id) => { App.toggle-filter(id); } }
                 if App.sources-note != "": Body { font-size: 13px; text: App.sources-note; }
-                if App.sources-loading: Body { text: T.t("Hledám zdroje…", "Looking for sources…"); }
+                if App.sources-loading: Loading { text: T.t("Hledám zdroje…", "Looking for sources…"); }
                 Flickable {
                     content-height: App.sources.length * 126px;
                     for source[i] in App.sources: Rectangle {
@@ -304,7 +447,13 @@ export component DetailPage inherits FocusScope {
                         width: parent.width;
                         clip: true;
                         border-radius: 14px;
-                        opacity: source.playable || source.browser ? 1 : 0.45;
+                        property <float> birth: 0;
+                        animate birth { duration: Theme.enter; delay: Theme.motion ? min(i, 8) * 30ms : 0ms; easing: Theme.ease-enter; }
+                        init => { self.birth = 1; }
+                        opacity: self.birth * (source.playable || source.browser ? 1 : 0.45);
+                        transform-scale: hit.pressed ? 0.98 : 1;
+                        animate transform-scale { duration: Theme.press; easing: Theme.ease-enter; }
+                        animate background { duration: Theme.quick; easing: ease; }
                         background: hit.has-hover || focus.has-focus ? Theme.glass-hover : Theme.glass;
                         accessible-role: button;
                         accessible-label: source.name;

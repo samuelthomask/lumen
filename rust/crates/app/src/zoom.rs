@@ -4,7 +4,7 @@ use slint::platform::WindowEvent;
 use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
 use slint::{ComponentHandle, Timer};
 
-use crate::Main;
+use crate::{App, Main, Page};
 
 /// Okno, pro které je rozhraní navržené (v bodech).
 const DESIGN: (f32, f32) = (1440.0, 810.0);
@@ -18,7 +18,30 @@ fn zoom(width: f32, height: f32) -> f32 {
 
 pub fn follow_window(ui: &Main) {
     let weak = ui.as_weak();
-    ui.window().on_winit_window_event(move |_, event| {
+    let mut pointer = None;
+    ui.window().on_winit_window_event(move |window, event| {
+        // Pohyb myši hlásí okno samo, protože tlačítka by ho ovládání přehrávače zatajila.
+        // Windows ho posílají i bez skutečného pohybu, stejné místo se proto nepočítá.
+        match event {
+            winit::event::WindowEvent::CursorMoved { position, .. }
+                if pointer != Some(*position) =>
+            {
+                pointer = Some(*position);
+                if let Some(ui) = weak.upgrade()
+                    && ui.global::<App>().get_page() == Page::Player
+                {
+                    let scale = window.scale_factor();
+                    ui.invoke_pointer_moved(position.x as f32 / scale, position.y as f32 / scale);
+                }
+            }
+            winit::event::WindowEvent::CursorLeft { .. } => {
+                pointer = None;
+                if let Some(ui) = weak.upgrade() {
+                    ui.invoke_pointer_left();
+                }
+            }
+            _ => {}
+        }
         if matches!(
             event,
             winit::event::WindowEvent::Resized(_)
@@ -36,7 +59,8 @@ pub fn follow_window(ui: &Main) {
     });
 }
 
-fn apply(ui: &Main) {
+/// Měřítko = velikost okna krát volba uživatele; přehrávač má vlastní.
+pub fn apply(ui: &Main) {
     let window = ui.window();
     let Some(system) = window.with_winit_window(|window| window.scale_factor() as f32) else {
         return;
@@ -45,7 +69,15 @@ fn apply(ui: &Main) {
     if size.width == 0 || size.height == 0 {
         return;
     }
-    let zoom = zoom(size.width as f32 / system, size.height as f32 / system);
+    let app = ui.global::<App>();
+    let look = app.get_look();
+    let wanted = if app.get_page() == Page::Player {
+        look.hud_size
+    } else {
+        look.size
+    };
+    let zoom =
+        zoom(size.width as f32 / system, size.height as f32 / system) * wanted as f32 / 100.0;
     let scale_factor = system * zoom;
     if (window.scale_factor() - scale_factor).abs() < 0.01 {
         return;

@@ -42,6 +42,7 @@ pub struct Lumen {
     pub czech: Cell<bool>,
     pages: RefCell<Vec<Page>>,
     toast: Timer,
+    pub resize: Timer,
 }
 
 impl Lumen {
@@ -66,10 +67,13 @@ impl Lumen {
             czech: Cell::new(czech),
             pages: RefCell::default(),
             toast: Timer::default(),
+            resize: Timer::default(),
         }))
     }
 
     pub fn start(self: &Rc<Self>) {
+        self.load_look();
+        self.resize_now();
         self.load_addons();
         self.apply_language();
         self.refresh_library();
@@ -112,12 +116,13 @@ impl Lumen {
         self.app(|app| {
             app.set_toast(text.into());
             app.set_toast_bad(bad);
+            app.set_toast_on(true);
         });
         let lumen = Rc::downgrade(self);
         self.toast
             .start(TimerMode::SingleShot, Duration::from_secs(6), move || {
                 if let Some(lumen) = lumen.upgrade() {
-                    lumen.app(|app| app.set_toast(SharedString::new()));
+                    lumen.app(|app| app.set_toast_on(false));
                 }
             });
     }
@@ -140,6 +145,7 @@ impl Lumen {
     pub fn go(self: &Rc<Self>, page: Page) {
         self.pages.borrow_mut().clear();
         self.app(|app| app.set_page(page));
+        self.resize_now();
         match page {
             Page::Library => self.refresh_library(),
             Page::Discover => self.open_discover(),
@@ -155,11 +161,13 @@ impl Lumen {
                 app.set_page(page);
             }
         });
+        self.resize_now();
     }
 
     pub fn back(self: &Rc<Self>) {
         let page = self.pages.borrow_mut().pop().unwrap_or(Page::Home);
         self.app(|app| app.set_page(page));
+        self.resize_now();
         self.focus_detail();
         self.refresh_library();
     }
@@ -232,6 +240,10 @@ impl Lumen {
         on!(on_choose_subtitles, |lumen, id| lumen.choose_subtitles(&id));
         on!(on_subtitles_from_file, |lumen| lumen.subtitles_from_file());
         on!(on_toggle_fullscreen, |lumen| lumen.toggle_fullscreen());
+        on!(on_set_look, |lumen, name, value| lumen
+            .set_look(&name, value));
+        on!(on_reset_look, |lumen| lumen.reset_look());
+        on!(on_show_cursor, |lumen, on| lumen.show_cursor(on));
         on!(on_stop, |lumen| lumen.leave_player());
         on!(on_save_tmdb, |lumen, key| {
             if lumen

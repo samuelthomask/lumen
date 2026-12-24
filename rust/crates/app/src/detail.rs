@@ -6,9 +6,10 @@ use lumen_addons::{Error, Meta, Source, Stream};
 use lumen_catalog::{Details, Kind};
 use lumen_prefs::Prefs;
 use lumen_store::{Store, Title};
-use slint::{ModelRc, SharedString, VecModel};
+use slint::{ModelRc, SharedString};
 
-use crate::browse::{choice, facts, model};
+use crate::browse::{choice, facts, model, patch};
+use crate::images::tint;
 use crate::lumen::{Entry, Lumen};
 use crate::playback::Request;
 use crate::{Episode, Hero, Page, SourceRow};
@@ -247,6 +248,8 @@ impl Lumen {
             app.set_title(Hero {
                 image: old.image,
                 loaded: old.loaded,
+                tint: old.tint,
+                tinted: old.tinted,
                 ..self.hero(entry.clone())
             });
             app.set_genres_text(genres.join(", ").into());
@@ -285,8 +288,11 @@ impl Lumen {
             if let Some(image) = lumen.images.large(&url).await
                 && lumen.detail.borrow().turn == turn
             {
+                let tint = tint(&image);
                 lumen.app(|app| {
                     app.set_title(Hero {
+                        tint: tint.unwrap_or_default(),
+                        tinted: tint.is_some(),
                         image,
                         loaded: true,
                         ..app.get_title()
@@ -379,7 +385,7 @@ impl Lumen {
                     ..entry
                 })
                 .collect();
-            app.set_seasons(model(seasons));
+            app.set_seasons(patch(app.get_seasons(), seasons));
             app.set_episodes(ModelRc::default());
         });
         let (turn, remote) = {
@@ -478,7 +484,7 @@ impl Lumen {
             overview: part.overview.replace('\n', " ").into(),
             current: part.id == detail.video,
         });
-        self.app(|app| app.set_episodes(model(rows.collect())));
+        self.app(|app| app.set_episodes(patch(app.get_episodes(), rows.collect())));
     }
 
     pub fn choose_episode(self: &Rc<Self>, id: &str) {
@@ -595,7 +601,7 @@ impl Lumen {
         }
         notes.extend(detail.problems.iter().cloned());
         self.app(|app| {
-            app.set_sources(ModelRc::new(VecModel::from(rows)));
+            app.set_sources(patch(app.get_sources(), rows));
             app.set_sources_note(notes.join("\n").into());
             app.set_sources_loading(detail.waiting > 0);
         });
@@ -610,7 +616,7 @@ impl Lumen {
             choice("0", self.t("Nižší", "Lower"), on(0)),
             choice("cz", self.t("Jen CZ", "Czech only"), prefs.czech_only),
         ];
-        self.app(|app| app.set_filters(model(filters)));
+        self.app(|app| app.set_filters(patch(app.get_filters(), filters)));
     }
 
     pub fn toggle_filter(self: &Rc<Self>, id: &str) {

@@ -6,12 +6,17 @@ export struct Choice { id: string, name: string, on: bool }
 export struct Episode { id: string, title: string, overview: string, current: bool }
 export struct SourceRow { index: int, name: string, details: string, addon: string, quality: string, playable: bool, browser: bool }
 export struct AddonRow { id: int, name: string, version: string, description: string, enabled: bool, configurable: bool }
-export struct Hero { key: string, kind: string, name: string, facts: string, overview: string, image: image, loaded: bool }
+export struct Hero { key: string, kind: string, name: string, facts: string, overview: string, image: image, loaded: bool, tint: color, tinted: bool }
+// Vzhled: velikosti a průhlednost v procentech, schování ovládání v milisekundách.
+export struct Look { style: int, accent: int, ambient: bool, motion: bool, size: int, hud-size: int, hud-clear: int, hud-hide: int }
 
 export global App {
     in-out property <Page> page: Page.home;
     in property <string> toast;
     in property <bool> toast-bad;
+    in property <bool> toast-on;
+    in property <Look> look: { style: 0, accent: 1, ambient: true, motion: true, size: 100, hud-size: 100, hud-clear: 65, hud-hide: 1000 };
+    in-out property <int> hero-index;
 
     in property <[Hero]> heroes;
     in property <[Row]> rows;
@@ -96,4 +101,7 @@ export global App {
     callback subtitles-from-file();
     callback toggle-fullscreen();
     callback stop();
+    callback set-look(string, int);
+    callback reset-look();
+    callback show-cursor(bool);
 }

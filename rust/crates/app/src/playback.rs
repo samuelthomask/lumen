@@ -7,9 +7,9 @@ use std::time::{Duration, Instant};
 use lumen_addons::Subtitle;
 use lumen_player::{Event, Media, Player, Track, TrackKind};
 use lumen_store::{Progress, Title};
-use slint::{ComponentHandle, ModelRc, Timer, TimerMode};
+use slint::{ComponentHandle, Timer, TimerMode};
 
-use crate::browse::{choice, model};
+use crate::browse::{choice, patch};
 use crate::lumen::Lumen;
 use crate::{Choice, Page};
 
@@ -541,12 +541,8 @@ impl Lumen {
             )
         }));
         self.app(|app| {
-            app.set_audio_tracks(if audio.is_empty() {
-                ModelRc::default()
-            } else {
-                model(audio)
-            });
-            app.set_subtitle_tracks(model(subtitles));
+            app.set_audio_tracks(patch(app.get_audio_tracks(), audio));
+            app.set_subtitle_tracks(patch(app.get_subtitle_tracks(), subtitles));
         });
     }
 

@@ -4,6 +4,7 @@ mod addons;
 mod browse;
 mod detail;
 mod images;
+mod look;
 mod lumen;
 mod playback;
 mod zoom;

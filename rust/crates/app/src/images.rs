@@ -7,7 +7,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use slint::{Image, Model, Rgba8Pixel, SharedPixelBuffer, VecModel};
+use slint::{Color, Image, Model, Rgba8Pixel, SharedPixelBuffer, VecModel};
 use tokio::runtime::Handle;
 use tokio::sync::Semaphore;
 
@@ -110,6 +110,29 @@ impl Images {
     }
 }
 
+/// Převládající barva obrázku pro jemný nádech pozadí. Skoro šedý obrázek žádnou nemá.
+pub fn tint(image: &Image) -> Option<Color> {
+    let pixels = image.to_rgba8()?;
+    let (width, height) = (pixels.width() as usize, pixels.height() as usize);
+    let data = pixels.as_slice();
+    let (mut sum, mut total) = ([0.0_f32; 3], 0.0);
+    for index in 0..32 * 32 {
+        let (x, y) = (index % 32 * width / 32, index / 32 * height / 32);
+        let pixel = data.get(y * width + x)?;
+        let color = Color::from_rgb_u8(pixel.r, pixel.g, pixel.b).to_hsva();
+        // Syté a dost světlé body rozhodují, tmavé a šedé skoro ne.
+        let weight = color.saturation * color.saturation * color.value + 0.01;
+        for (sum, part) in sum.iter_mut().zip([pixel.r, pixel.g, pixel.b]) {
+            *sum += f32::from(part) * weight;
+        }
+        total += weight;
+    }
+    let [r, g, b] = sum.map(|part| (part / total) as u8);
+    let color = Color::from_rgb_u8(r, g, b).to_hsva();
+    (color.saturation > 0.15)
+        .then(|| Color::from_hsva(color.hue, color.saturation.clamp(0.55, 0.9), 0.9, 1.0))
+}
+
 fn decode(file: &[u8], (width, height): (u32, u32)) -> Option<Pixels> {
     let mut reader = image::ImageReader::new(Cursor::new(file))
         .with_guessed_format()
@@ -144,6 +167,20 @@ mod tests {
             .write_to(&mut file, image::ImageFormat::Png)
             .unwrap();
         file.into_inner()
+    }
+
+    #[test]
+    fn finds_the_main_color() {
+        let paint = |r, g, b| {
+            let mut pixels = Pixels::new(64, 36);
+            for pixel in pixels.make_mut_slice() {
+                *pixel = Rgba8Pixel::new(r, g, b, 255);
+            }
+            tint(&Image::from_rgba8(pixels))
+        };
+        let red = paint(120, 20, 10).unwrap();
+        assert!(red.red() > 200 && red.green() < 110);
+        assert!(paint(90, 90, 90).is_none());
     }
 
     #[test]

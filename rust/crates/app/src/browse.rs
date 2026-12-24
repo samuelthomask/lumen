@@ -9,6 +9,7 @@ use lumen_store::Title;
 use slint::{ModelRc, VecModel};
 
 use crate::addons::Installed;
+use crate::images::tint;
 use crate::lumen::{Entry, Lumen};
 use crate::{Choice, Hero, Page, Row, Tile};
 
@@ -67,6 +68,33 @@ pub fn choice(id: impl Into<String>, name: impl Into<String>, on: bool) -> Choic
 
 pub fn model<T: Clone + 'static>(items: Vec<T>) -> ModelRc<T> {
     ModelRc::new(VecModel::from(items))
+}
+
+/// Promítne nový seznam do stávajícího a změní jen to, co se liší.
+/// Nový model by řádky vytvořil znovu, takže by blikly a znovu najely.
+pub fn patch<T: Clone + PartialEq + 'static>(old: ModelRc<T>, new: Vec<T>) -> ModelRc<T> {
+    use slint::Model;
+    let Some(list) = old.as_any().downcast_ref::<VecModel<T>>() else {
+        return model(new);
+    };
+    let (before, after) = (list.row_count(), new.len());
+    let same = |a: usize, b: usize| list.row_data(a).as_ref() == new.get(b);
+    let shorter = before.min(after);
+    let start = (0..shorter).take_while(|i| same(*i, *i)).count();
+    let end = (1..=shorter - start)
+        .take_while(|i| same(before - i, after - i))
+        .count();
+    for (index, item) in new.iter().enumerate().take(after - end).skip(start) {
+        if index < before - end {
+            list.set_row_data(index, item.clone());
+        } else {
+            list.insert(index, item.clone());
+        }
+    }
+    for _ in after..before {
+        list.remove(after - end);
+    }
+    old
 }
 
 pub fn facts(parts: &[&str]) -> String {
@@ -153,6 +181,38 @@ impl Lumen {
         let tiles = Rc::new(VecModel::default());
         self.add_tiles(&tiles, entries);
         tiles.into()
+    }
+
+    /// Obnoví seznam. Když jsou v něm stejné tituly, dlaždice i obrázky zůstanou, jak jsou.
+    fn refresh_tiles(
+        &self,
+        old: ModelRc<Tile>,
+        entries: Vec<Entry>,
+        done: &[f32],
+    ) -> ModelRc<Tile> {
+        use slint::Model;
+        let notes: Vec<_> = entries.iter().map(|entry| entry.facts.clone()).collect();
+        let keys: Vec<_> = entries
+            .iter()
+            .cloned()
+            .map(|entry| self.remember(entry))
+            .collect();
+        let tiles = if old.iter().map(|tile| tile.key).eq(keys) {
+            old
+        } else {
+            self.tiles(entries)
+        };
+        for (index, note) in notes.iter().enumerate() {
+            if let Some(mut tile) = tiles.row_data(index) {
+                let progress = done.get(index).copied().unwrap_or_default();
+                if tile.progress != progress || tile.note != note.as_str() {
+                    tile.progress = progress;
+                    tile.note = note.as_str().into();
+                    tiles.set_row_data(index, tile);
+                }
+            }
+        }
+        tiles
     }
 
     /// Po změně addonů, klíče nebo jazyka se všechno načte znovu.
@@ -243,7 +303,7 @@ impl Lumen {
             .flatten()
             .cloned()
             .collect();
-        self.app(|app| app.set_rows(model(rows)));
+        self.app(|app| app.set_rows(patch(app.get_rows(), rows)));
     }
 
     fn show_heroes(self: &Rc<Self>, entries: Vec<Entry>) {
@@ -258,7 +318,10 @@ impl Lumen {
             .collect();
         let heroes: Vec<_> = entries.into_iter().map(|entry| self.hero(entry)).collect();
         let heroes = Rc::new(VecModel::from(heroes));
-        self.app(|app| app.set_heroes(heroes.clone().into()));
+        self.app(|app| {
+            app.set_hero_index(0);
+            app.set_heroes(heroes.clone().into());
+        });
         for (index, url) in urls.into_iter().enumerate() {
             let heroes = heroes.clone();
             self.spawn(async move |lumen| {
@@ -266,6 +329,9 @@ impl Lumen {
                 if let Some(image) = lumen.images.large(&url).await
                     && let Some(mut hero) = heroes.row_data(index)
                 {
+                    if let Some(tint) = tint(&image) {
+                        (hero.tint, hero.tinted) = (tint, true);
+                    }
                     hero.image = image;
                     hero.loaded = true;
                     heroes.set_row_data(index, hero);
@@ -290,7 +356,6 @@ impl Lumen {
             .saved(self.store.borrow().in_progress())
             .unwrap_or_default();
         let row = (!watching.is_empty()).then(|| {
-            use slint::Model;
             let progress: Vec<_> = watching
                 .iter()
                 .map(|entry| (entry.position / entry.duration.max(1.0)) as f32)
@@ -303,13 +368,9 @@ impl Lumen {
                     ..Default::default()
                 })
                 .collect();
-            let tiles = self.tiles(entries);
-            for (index, progress) in progress.into_iter().enumerate() {
-                if let Some(mut tile) = tiles.row_data(index) {
-                    tile.progress = progress;
-                    tiles.set_row_data(index, tile);
-                }
-            }
+            let old = self.browse.rows.borrow().first().cloned().flatten();
+            let old = old.map(|row| row.tiles).unwrap_or_default();
+            let tiles = self.refresh_tiles(old, entries, &progress);
             Row {
                 title: self
                     .t("Pokračovat ve sledování", "Continue watching")
@@ -333,7 +394,8 @@ impl Lumen {
             title,
             ..Default::default()
         });
-        let tiles = self.tiles(entries.collect());
+        let old = self.app(|app| Some(app.get_library())).unwrap_or_default();
+        let tiles = self.refresh_tiles(old, entries.collect(), &[]);
         self.app(|app| app.set_library(tiles));
     }
 
@@ -358,7 +420,7 @@ impl Lumen {
             .iter()
             .map(|entry| choice(entry, self.kind_name(entry), entry == kind))
             .collect();
-        self.app(|app| app.set_kinds(model(choices)));
+        self.app(|app| app.set_kinds(patch(app.get_kinds(), choices)));
 
         let mut catalogs = Vec::new();
         if let (Some(kind), true) = (Kind::parse(kind), self.tmdb.borrow().is_some()) {
@@ -391,7 +453,7 @@ impl Lumen {
                 .collect();
             (choices, discover.catalogs.get(index).cloned())
         };
-        self.app(|app| app.set_catalogs(model(choices)));
+        self.app(|app| app.set_catalogs(patch(app.get_catalogs(), choices)));
         self.show_genres();
         self.load_found(false);
 
@@ -446,7 +508,7 @@ impl Lumen {
             .iter()
             .map(|(id, name)| choice(id, name, on(id)))
             .collect();
-        self.app(|app| app.set_genres(model(choices)));
+        self.app(|app| app.set_genres(patch(app.get_genres(), choices)));
     }
 
     pub fn load_found(self: &Rc<Self>, more: bool) {
@@ -749,5 +811,33 @@ async fn tmdb_page(
     match genre {
         Some(genre) => tmdb.genre(kind, genre, page).await,
         None => tmdb.list(kind, list, page).await,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use slint::Model;
+
+    use super::{model, patch};
+
+    #[test]
+    fn patched_list_matches_and_stays_the_same_model() {
+        let lists: [&[i32]; 7] = [
+            &[],
+            &[1],
+            &[1, 2, 3],
+            &[1, 9, 2, 3],
+            &[2, 3],
+            &[3, 2, 1, 1],
+            &[1, 1, 2],
+        ];
+        for old in lists {
+            for new in lists {
+                let before = model(old.to_vec());
+                let after = patch(before.clone(), new.to_vec());
+                assert!(before == after);
+                assert_eq!(after.iter().collect::<Vec<_>>(), new, "{old:?}");
+            }
+        }
     }
 }

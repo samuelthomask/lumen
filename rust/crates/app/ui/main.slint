@@ -1,5 +1,5 @@
 import { Theme, Icons, T } from "theme.slint";
-import { App, Page } from "types.slint";
+import { App, Page, Hero } from "types.slint";
 import { Icon, RoundButton, Panel, Field } from "widgets.slint";
 import { HomePage, DiscoverPage, SearchPage, LibraryPage, AddonsPage, SettingsPage, DetailPage } from "pages.slint";
 import { PlayerPage } from "player.slint";
@@ -13,12 +13,15 @@ component NavItem inherits Rectangle {
     property <bool> on: App.page == page;
     height: 50px;
     border-radius: 16px;
-    background: on ? #ffffffeb : touch.has-hover || focus.has-focus ? Theme.glass-hover : transparent;
+    background: !on && (touch.has-hover || focus.has-focus) ? Theme.glass : Theme.ink.with-alpha(0);
+    animate background { duration: Theme.quick; easing: ease; }
+    transform-scale: touch.pressed ? 0.97 : 1;
+    animate transform-scale { duration: Theme.press; easing: Theme.ease-enter; }
     accessible-role: tab;
     accessible-label: text;
     accessible-action-default => { App.go(root.page); }
-    Icon { x: 16px; shape: root.shape; fill: root.on ? Theme.base : Theme.text; }
-    Text { x: 54px; text: root.text; color: root.on ? Theme.base : Theme.text; font-size: 16px; font-weight: 600; }
+    Icon { x: 16px; shape: root.shape; fill: root.on ? Theme.on-accent : Theme.text; animate fill { duration: Theme.quick; } }
+    Text { x: 54px; text: root.text; color: root.on ? Theme.on-accent : Theme.text; font-size: 16px; font-weight: 600; animate color { duration: Theme.quick; } }
     focus := FocusScope {
         key-pressed(event) => {
             if event.text == Key.Return { App.go(root.page); return accept; }
@@ -26,6 +29,20 @@ component NavItem inherits Rectangle {
         }
     }
     touch := TouchArea { mouse-cursor: pointer; clicked => { App.go(root.page); } }
+}
+
+// Stránka, která při otevření nahoru dojede a při odchodu rychle zmizí.
+component Sheet inherits Rectangle {
+    in property <bool> active;
+    in property <length> rise: 14px;
+    opacity: active ? 1 : 0;
+    visible: self.opacity > 0;
+    animate opacity { duration: root.active ? Theme.enter : Theme.leave; easing: ease-out; }
+    Rectangle {
+        y: root.active ? 0px : root.rise;
+        animate y { duration: root.active ? Theme.enter : Theme.leave; easing: Theme.ease-enter; }
+        @children
+    }
 }
 
 export component Main inherits Window {
@@ -41,6 +58,9 @@ export component Main inherits Window {
     // Při přehrávání je okno průhledné a pod ním leží okno s videem.
     background: App.page == Page.player ? transparent : Theme.base;
 
+    public function pointer-moved(x: length, y: length) { player.pointer-moved(x, y); }
+    public function pointer-left() { player.pointer-left(); }
+
     public function focus-player() {
         player.wake();
         player.focus-keys();
@@ -48,21 +68,38 @@ export component Main inherits Window {
 
     public function focus-detail() { detail.focus(); }
 
-    if App.page != Page.player: Rectangle { background: @radial-gradient(circle, #0a84ff22 0%, #06060900 70%); x: root.width * 0.35; y: -root.height * 0.8; width: root.width; height: root.height * 1.4; }
+    property <Hero> star: App.page == Page.detail ? App.title : App.heroes[mod(App.hero-index, max(1, App.heroes.length))];
+    property <color> glow: App.look.ambient && star.tinted ? star.tint : Theme.glow;
+    animate glow { duration: Theme.slow; easing: ease-in-out; }
+    if App.page != Page.player: Rectangle { background: @radial-gradient(circle, root.glow.with-alpha(Theme.light ? 0.28 : 0.2) 0%, root.glow.with-alpha(0) 70%); x: root.width * 0.35; y: -root.height * 0.8; width: root.width; height: root.height * 1.4; }
 
-    Rectangle {
-        visible: App.page != Page.player && App.page != Page.detail;
+    Sheet {
+        rise: 0px;
+        active: App.page != Page.player && App.page != Page.detail;
         Panel {
             x: 16px;
             y: 16px;
             width: 216px;
             height: parent.height - 32px;
-            background: #14151da0;
+            background: Theme.panels[App.look.style].with-alpha(0.63);
+            // Zvýraznění přejíždí mezi položkami.
+            Rectangle {
+                property <int> place: App.page == Page.discover ? 1 : App.page == Page.library ? 2 : App.page == Page.addons ? 3 : App.page == Page.settings ? 4 : 0;
+                x: 14px;
+                y: 74px + place * 58px;
+                width: parent.width - 28px;
+                height: 50px;
+                border-radius: 16px;
+                background: Theme.accent;
+                opacity: App.page == Page.search ? 0 : 1;
+                animate y { duration: Theme.enter; easing: Theme.ease-enter; }
+                animate opacity, background { duration: Theme.quick; easing: ease; }
+            }
             VerticalLayout {
                 padding: 14px;
                 spacing: 8px;
                 alignment: start;
-                Rectangle { height: 52px; Text { x: 14px; text: "Lumen"; color: white; font-size: 21px; font-weight: 600; } }
+                Rectangle { height: 52px; Text { x: 14px; text: "Lumen"; color: Theme.text; font-size: 21px; font-weight: 600; } }
                 NavItem { text: T.t("Domů", "Home"); shape: Icons.home; page: Page.home; }
                 NavItem { text: T.t("Objevit", "Discover"); shape: Icons.compass; page: Page.discover; }
                 NavItem { text: T.t("Knihovna", "Library"); shape: Icons.library; page: Page.library; }
@@ -85,24 +122,32 @@ export component Main inherits Window {
             width: parent.width - 256px;
             height: parent.height - 84px;
             clip: true;
-            HomePage { visible: App.page == Page.home; }
-            DiscoverPage { visible: App.page == Page.discover; }
-            SearchPage { visible: App.page == Page.search; }
-            LibraryPage { visible: App.page == Page.library; }
-            AddonsPage { visible: App.page == Page.addons; }
-            SettingsPage { visible: App.page == Page.settings; }
+            Sheet { active: App.page == Page.home; HomePage { } }
+            Sheet { active: App.page == Page.discover; DiscoverPage { } }
+            Sheet { active: App.page == Page.search; SearchPage { } }
+            Sheet { active: App.page == Page.library; LibraryPage { } }
+            Sheet { active: App.page == Page.addons; AddonsPage { } }
+            Sheet { active: App.page == Page.settings; SettingsPage { } }
         }
     }
-    detail := DetailPage { visible: App.page == Page.detail; }
+    detail-sheet := Sheet {
+        active: App.page == Page.detail;
+        rise: 0px;
+        detail := DetailPage { active: detail-sheet.active; }
+    }
     player := PlayerPage { visible: App.page == Page.player; }
 
-    if App.toast != "": Rectangle {
+    Rectangle {
+        property <float> up: App.toast-on ? 1 : 0;
+        animate up { duration: App.toast-on ? Theme.enter : Theme.leave; easing: Theme.ease-enter; }
+        opacity: up;
+        visible: up > 0;
         x: (root.width - self.width) / 2;
-        y: App.page == Page.player ? 96px : root.height - self.height - 32px;
+        y: App.page == Page.player ? 96px - (1 - up) * 20px : root.height - self.height - 32px + (1 - up) * 20px;
         width: min(message.preferred-width + 48px, root.width - 64px);
         height: 48px;
         border-radius: 24px;
-        background: #262833f5;
+        background: Theme.raised;
         border-width: 1px;
         border-color: App.toast-bad ? Theme.bad : Theme.line;
         accessible-role: text;
