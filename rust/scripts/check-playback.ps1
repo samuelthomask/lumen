@@ -11,6 +11,9 @@ public static class Win {
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr w);
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
   [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr w, int x, int y, int width, int height, bool paint);
+  [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr w);
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, uint data, UIntPtr extra);
 }
 "@
 [Win]::SetProcessDPIAware() | Out-Null
@@ -57,6 +60,21 @@ try {
     if ($shown.Panel.R -gt 190 -or $shown.Panel.R -lt 30) { throw "${step}: lišta není průsvitná" }
     if ($gone.Panel.R -lt 240) { throw "${step}: lišta se neschovala" }
   }
+  # Okno nemá rámeček od Windows: za horní okraj se přenáší a dvojklikem zvětší.
+  $window = $app.MainWindowHandle
+  $before = New-Object Box; $after = New-Object Box
+  [Win]::GetWindowRect($window, [ref]$before) | Out-Null
+  [Win]::SetCursorPos($before.L + 400, $before.T + 22) | Out-Null; Start-Sleep -Milliseconds 300
+  [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 200
+  foreach ($step in 1..6) { [Win]::SetCursorPos($before.L + 400 + 5 * $step, $before.T + 22 + 5 * $step) | Out-Null; Start-Sleep -Milliseconds 100 }
+  [Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 1
+  [Win]::GetWindowRect($window, [ref]$after) | Out-Null
+  echo "::notice::přenesení okna o $($after.L - $before.L), $($after.T - $before.T)"
+  if ($after.L -le $before.L -or $after.T -le $before.T) { throw "okno se nedá přenést" }
+  [Win]::SetCursorPos($after.L + 400, $after.T + 22) | Out-Null; Start-Sleep -Milliseconds 300
+  foreach ($click in 1..2) { [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40; [Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80 }
+  Start-Sleep 2
+  if (-not [Win]::IsZoomed($window)) { throw "dvojklik okno nezvětšil" }
   if (-not (Test-Path $env:LUMEN_DATA/lumen.db)) { throw "data se neuložila" }
   $app.CloseMainWindow() | Out-Null
   if (-not $app.WaitForExit(10000)) { throw "Lumen se nezavřel" }

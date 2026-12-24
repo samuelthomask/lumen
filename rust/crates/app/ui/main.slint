@@ -141,7 +141,8 @@ export component Main inherits Window {
 
     Rectangle {
         border-radius: root.corner;
-        clip: true;
+        // Nad videem není co ořezávat a ořez by každý snímek kreslil nadvakrát.
+        clip: root.framed && App.page != Page.player;
         // Při přehrávání je okno průhledné a pod ním leží okno s videem.
         background: App.page == Page.player ? transparent : Theme.base;
 
@@ -191,7 +192,7 @@ export component Main inherits Window {
             detail := DetailPage { active: detail-sheet.active; }
         }
         dock := Dock { up: root.browsing; x: (parent.width - self.width) / 2; y: parent.height - 96px + (1 - self.rise) * 40px; }
-        player := PlayerPage { visible: App.page == Page.player; }
+        player := PlayerPage { visible: App.page == Page.player; corner: root.corner; }
 
         Rectangle {
             property <float> up: App.toast-on ? 1 : 0;

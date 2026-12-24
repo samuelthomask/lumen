@@ -106,6 +106,8 @@ component Slider inherits Rectangle {
 }
 
 export component PlayerPage inherits Rectangle {
+    // Zaoblení okna; ztmavení ho nesmí přesáhnout.
+    in property <length> corner;
     property <int> menu;
     property <bool> awake: true;
     property <bool> over-controls;
@@ -186,8 +188,8 @@ export component PlayerPage inherits Rectangle {
         visible: root.hud > 0;
 
         // Jemné ztmavení, aby byl text čitelný i nad světlým obrazem.
-        Rectangle { y: 0; height: 130px; background: @linear-gradient(180deg, #000000.with-alpha(0.3 + 0.35 * root.solid) 0%, #00000000 100%); }
-        Rectangle { y: parent.height - self.height; height: 230px; background: @linear-gradient(0deg, #000000.with-alpha(0.3 + 0.35 * root.solid) 0%, #00000000 100%); }
+        Rectangle { y: 0; height: 130px; border-top-left-radius: root.corner; border-top-right-radius: root.corner; background: @linear-gradient(180deg, #000000.with-alpha(0.3 + 0.35 * root.solid) 0%, #00000000 100%); }
+        Rectangle { y: parent.height - self.height; height: 230px; border-bottom-left-radius: root.corner; border-bottom-right-radius: root.corner; background: @linear-gradient(0deg, #000000.with-alpha(0.3 + 0.35 * root.solid) 0%, #00000000 100%); }
 
         Rectangle {
             y: (root.hud - 1) * 24px;
