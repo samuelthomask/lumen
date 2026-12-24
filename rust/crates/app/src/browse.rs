@@ -2,11 +2,12 @@
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::time::Duration;
 
 use lumen_addons::Meta;
 use lumen_catalog::{Item, Kind, List, Tmdb};
 use lumen_store::Title;
-use slint::{ModelRc, VecModel};
+use slint::{Image, ModelRc, SharedString, Timer, TimerMode, VecModel};
 
 use crate::addons::Installed;
 use crate::images::tint;
@@ -18,12 +19,22 @@ const ADDON_ROWS: usize = 12;
 const ROW_LENGTH: usize = 30;
 const TMDB_PAGE: usize = 20;
 
+/// Při přejíždění přes řadu se jeviště nemá měnit s každým plakátem.
+const PEEK_AFTER: Duration = Duration::from_millis(280);
+
 #[derive(Default)]
 pub struct Browse {
     /// Zvýší se při každém novém načtení; odpovědi na starší dotazy se zahodí.
     home: Cell<u64>,
     found: Cell<u64>,
     search: Cell<u64>,
+    /// Zvýší se s každým filmem na jevišti.
+    stage: Cell<u64>,
+    /// Plakát, na kterém je myš, a čekání, jestli na něm zůstane.
+    peeked: RefCell<SharedString>,
+    peek: Timer,
+    /// Jeviště už má film z aktuální nabídky.
+    opened: Cell<bool>,
     rows: RefCell<Vec<Option<Row>>>,
     discover: RefCell<Discover>,
 }
@@ -95,6 +106,14 @@ pub fn patch<T: Clone + PartialEq + 'static>(old: ModelRc<T>, new: Vec<T>) -> Mo
         list.remove(after - end);
     }
     old
+}
+
+fn set_picture(hero: &mut Hero, image: Image) {
+    if let Some(tint) = tint(&image) {
+        (hero.tint, hero.tinted) = (tint, true);
+    }
+    hero.image = image;
+    hero.loaded = true;
 }
 
 pub fn facts(parts: &[&str]) -> String {
@@ -318,8 +337,8 @@ impl Lumen {
             .collect();
         let heroes: Vec<_> = entries.into_iter().map(|entry| self.hero(entry)).collect();
         let heroes = Rc::new(VecModel::from(heroes));
+        self.browse.opened.replace(false);
         self.app(|app| {
-            app.set_hero_index(0);
             app.set_heroes(heroes.clone().into());
         });
         for (index, url) in urls.into_iter().enumerate() {
@@ -329,14 +348,145 @@ impl Lumen {
                 if let Some(image) = lumen.images.large(&url).await
                     && let Some(mut hero) = heroes.row_data(index)
                 {
-                    if let Some(tint) = tint(&image) {
-                        (hero.tint, hero.tinted) = (tint, true);
+                    set_picture(&mut hero, image);
+                    heroes.set_row_data(index, hero.clone());
+                    // První na jeviště přijde film, jehož obraz dorazí nejdřív.
+                    if lumen.app(|app| app.get_page() != Page::Detail)
+                        && !lumen.browse.opened.replace(true)
+                    {
+                        lumen.set_stage(hero);
                     }
-                    hero.image = image;
-                    hero.loaded = true;
-                    heroes.set_row_data(index, hero);
                 }
             });
+        }
+    }
+
+    /// Prolne jeviště na další film.
+    fn set_stage(&self, hero: Hero) {
+        next(&self.browse.stage);
+        self.app(|app| {
+            let second = !app.get_stage_second();
+            if second {
+                app.set_stage_b(hero);
+            } else {
+                app.set_stage_a(hero);
+            }
+            app.set_stage_second(second);
+        });
+    }
+
+    fn on_stage(&self) -> Hero {
+        self.app(|app| {
+            if app.get_stage_second() {
+                app.get_stage_b()
+            } else {
+                app.get_stage_a()
+            }
+        })
+    }
+
+    /// Ukáže film hned s malým obrázkem z plakátu a velký doplní, až se stáhne.
+    pub fn stage_entry(self: &Rc<Self>, entry: Entry, small: Option<Image>) {
+        let url = if entry.title.background.is_empty() {
+            entry.title.poster.clone()
+        } else {
+            entry.title.background.clone()
+        };
+        let mut hero = self.hero(entry);
+        if self.on_stage().key == hero.key {
+            return;
+        }
+        let shown = small.is_some();
+        if let Some(image) = small {
+            set_picture(&mut hero, image);
+            self.set_stage(hero.clone());
+        } else {
+            next(&self.browse.stage);
+        }
+        let turn = self.browse.stage.get();
+        self.spawn(async move |lumen| {
+            let large = lumen.images.large(&url).await;
+            if lumen.browse.stage.get() != turn {
+                return;
+            }
+            let found = large.is_some();
+            if let Some(image) = large {
+                set_picture(&mut hero, image);
+            }
+            if !shown {
+                lumen.set_stage(hero);
+            } else if found {
+                lumen.app(|app| {
+                    if app.get_stage_second() {
+                        app.set_stage_b(hero);
+                    } else {
+                        app.set_stage_a(hero);
+                    }
+                });
+            }
+        });
+    }
+
+    /// Myš najela na plakát nebo z něj odjela.
+    pub fn peek(self: &Rc<Self>, tile: Tile, on: bool) {
+        use slint::Model;
+        if !on {
+            // Sousední plakát se mohl ohlásit dřív, než tenhle odešel.
+            if *self.browse.peeked.borrow() == tile.key {
+                self.browse.peek.stop();
+                self.app(|app| app.set_peeking(false));
+            }
+            return;
+        }
+        self.browse.peeked.replace(tile.key.clone());
+        self.app(|app| app.set_peeking(true));
+        if self.app(|app| app.get_heroes().row_count()) == 0 {
+            return;
+        }
+        let lumen = Rc::downgrade(self);
+        self.browse
+            .peek
+            .start(TimerMode::SingleShot, PEEK_AFTER, move || {
+                let Some(lumen) = lumen.upgrade() else { return };
+                let entry = lumen.entries.borrow().get(tile.key.as_str()).cloned();
+                if let Some(entry) = entry
+                    && lumen.app(|app| app.get_page() == Page::Home)
+                {
+                    lumen.stage_entry(entry, tile.loaded.then(|| tile.image.clone()));
+                }
+            });
+    }
+
+    pub fn show_hero(&self, index: i32) {
+        use slint::Model;
+        let hero = self.app(|app| app.get_heroes().row_data(index as usize));
+        if let Some(hero) = hero
+            && hero.loaded
+            && hero.key != self.on_stage().key
+        {
+            self.set_stage(hero);
+        }
+    }
+
+    pub fn first_hero(&self) {
+        if !self.browse.opened.get() {
+            self.next_hero();
+        }
+    }
+
+    /// Další film nabídky. Po nakouknutí na plakát se vrátí na její začátek.
+    pub fn next_hero(&self) {
+        use slint::Model;
+        let now = self.on_stage().key;
+        let heroes: Vec<_> = self.app(|app| app.get_heroes().iter().collect());
+        let place = heroes.iter().position(|hero| hero.key == now);
+        let from = place.map_or(0, |place| place + 1);
+        let found = (0..heroes.len())
+            .map(|step| (from + step) % heroes.len())
+            .find(|index| heroes[*index].loaded);
+        if let Some(index) = found {
+            self.browse.opened.set(true);
+            self.show_hero(index as i32);
         }
     }
 

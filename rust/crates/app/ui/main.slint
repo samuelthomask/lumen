@@ -1,27 +1,26 @@
 import { Theme, Icons, T } from "theme.slint";
 import { App, Page, Hero } from "types.slint";
-import { Icon, RoundButton, Panel, Field } from "widgets.slint";
+import { Icon, RoundButton } from "widgets.slint";
 import { HomePage, DiscoverPage, SearchPage, LibraryPage, AddonsPage, SettingsPage, DetailPage } from "pages.slint";
 import { PlayerPage } from "player.slint";
 
 export { App, T, Page }
 
-component NavItem inherits Rectangle {
+// Položka doku: ikona a pod ní název.
+component DockItem inherits Rectangle {
     in property <string> text;
     in property <string> shape;
     in property <Page> page;
     property <bool> on: App.page == page;
-    height: 50px;
-    border-radius: 16px;
-    background: !on && (touch.has-hover || focus.has-focus) ? Theme.glass : Theme.ink.with-alpha(0);
-    animate background { duration: Theme.quick; easing: ease; }
-    transform-scale: touch.pressed ? 0.97 : 1;
+    property <bool> lit: touch.has-hover || focus.has-focus;
+    width: 84px;
+    transform-scale: touch.pressed ? 0.94 : 1;
     animate transform-scale { duration: Theme.press; easing: Theme.ease-enter; }
     accessible-role: tab;
     accessible-label: text;
     accessible-action-default => { App.go(root.page); }
-    Icon { x: 16px; shape: root.shape; fill: root.on ? Theme.on-accent : Theme.text; animate fill { duration: Theme.quick; } }
-    Text { x: 54px; text: root.text; color: root.on ? Theme.on-accent : Theme.text; font-size: 16px; font-weight: 600; animate color { duration: Theme.quick; } }
+    Icon { y: root.lit && !root.on ? 8px : 11px; shape: root.shape; fill: root.on ? Theme.on-accent : root.lit ? Theme.text : Theme.dim; animate fill { duration: Theme.quick; } animate y { duration: Theme.quick; easing: Theme.ease-enter; } }
+    Text { y: 37px; text: root.text; color: root.on ? Theme.on-accent : root.lit ? Theme.text : Theme.dim; font-size: 12px; font-weight: 600; animate color { duration: Theme.quick; } }
     focus := FocusScope {
         key-pressed(event) => {
             if event.text == Key.Return { App.go(root.page); return accept; }
@@ -29,6 +28,65 @@ component NavItem inherits Rectangle {
         }
     }
     touch := TouchArea { mouse-cursor: pointer; clicked => { App.go(root.page); } }
+}
+
+component Dock inherits Rectangle {
+    in property <bool> up;
+    out property <float> rise: up ? 1 : 0;
+    animate rise { duration: root.up ? (Theme.motion ? 360ms : 0ms) : Theme.leave; easing: Theme.ease-enter; }
+    property <int> place: App.page == Page.discover ? 1 : App.page == Page.search ? 2 : App.page == Page.library ? 3 : App.page == Page.addons ? 4 : App.page == Page.settings ? 5 : 0;
+    opacity: rise;
+    visible: rise > 0;
+    width: 6 * 84px + 16px;
+    height: 76px;
+    border-radius: 38px;
+    background: Theme.light ? #fffffff0 : Theme.panels[App.look.style].with-alpha(0.95);
+    border-width: 1px;
+    border-color: Theme.line;
+    TouchArea { }
+    // Zvýraznění přejíždí mezi položkami.
+    Rectangle {
+        x: 8px + root.place * 84px;
+        y: 8px;
+        width: 84px;
+        height: 60px;
+        border-radius: 30px;
+        background: Theme.accent;
+        animate x { duration: Theme.motion ? 340ms : 0ms; easing: Theme.ease-enter; }
+        animate background { duration: Theme.quick; easing: ease; }
+    }
+    HorizontalLayout {
+        padding: 8px;
+        DockItem { text: T.t("Domů", "Home"); shape: Icons.home; page: Page.home; }
+        DockItem { text: T.t("Objevit", "Discover"); shape: Icons.compass; page: Page.discover; }
+        DockItem { text: T.t("Hledat", "Search"); shape: Icons.search; page: Page.search; }
+        DockItem { text: T.t("Knihovna", "Library"); shape: Icons.library; page: Page.library; }
+        DockItem { text: T.t("Doplňky", "Addons"); shape: Icons.puzzle; page: Page.addons; }
+        DockItem { text: T.t("Nastavení", "Settings"); shape: Icons.sliders; page: Page.settings; }
+    }
+}
+
+// Jedna vrstva jeviště: obraz přes celé okno, který při příchodu lehce ustoupí.
+component Backdrop inherits Image {
+    in property <Hero> hero;
+    in property <bool> on;
+    source: hero.image;
+    image-fit: cover;
+    vertical-alignment: top;
+    opacity: on && hero.loaded ? 1 : 0;
+    visible: self.opacity > 0;
+    transform-scale: on ? 1 : 1.05;
+    animate opacity { duration: Theme.slow; easing: ease-in-out; }
+    animate transform-scale { duration: Theme.motion ? 1100ms : 0ms; easing: Theme.ease-enter; }
+}
+
+// Vlastní tlačítka okna místo těch od Windows.
+component WindowButtons inherits HorizontalLayout {
+    spacing: 4px;
+    if App.page != Page.player: RoundButton { size: 36px; bare: true; shape: Icons.full; label: T.t("Celá obrazovka", "Fullscreen"); clicked => { App.toggle-fullscreen(); } }
+    RoundButton { size: 36px; bare: true; shape: Icons.dash; label: T.t("Minimalizovat", "Minimize"); clicked => { App.minimize-window(); } }
+    if !App.fullscreen: RoundButton { size: 36px; bare: true; shape: App.maximized ? Icons.squares : Icons.square; label: App.maximized ? T.t("Obnovit velikost", "Restore") : T.t("Maximalizovat", "Maximize"); clicked => { App.maximize-window(); } }
+    RoundButton { size: 36px; bare: true; danger: true; shape: Icons.close; label: T.t("Zavřít", "Close"); clicked => { App.close-window(); } }
 }
 
 // Stránka, která při otevření nahoru dojede a při odchodu rychle zmizí.
@@ -55,8 +113,13 @@ export component Main inherits Window {
     min-width: 960px / zoom;
     min-height: 600px / zoom;
     default-font-family: "Inter";
-    // Při přehrávání je okno průhledné a pod ním leží okno s videem.
-    background: App.page == Page.player ? transparent : Theme.base;
+    // Rámeček od Windows je vypnutý: tvar, hranu i tlačítka si okno kreslí samo.
+    no-frame: true;
+    resize-border-width: root.framed ? 7px / zoom : 0px;
+    background: transparent;
+    property <bool> framed: !App.fullscreen && !App.maximized;
+    // Na obrazovce stejně velký při každém měřítku; stejný má i okno s videem (window.rs).
+    property <length> corner: framed ? 24px / zoom : 0px;
 
     public function pointer-moved(x: length, y: length) { player.pointer-moved(x, y); }
     public function pointer-left() { player.pointer-left(); }
@@ -68,90 +131,110 @@ export component Main inherits Window {
 
     public function focus-detail() { detail.focus(); }
 
-    property <Hero> star: App.page == Page.detail ? App.title : App.heroes[mod(App.hero-index, max(1, App.heroes.length))];
+    public function focus-search() { search.focus-input(); }
+
+    property <Hero> star: App.stage-second ? App.stage-b : App.stage-a;
     property <color> glow: App.look.ambient && star.tinted ? star.tint : Theme.glow;
     animate glow { duration: Theme.slow; easing: ease-in-out; }
-    if App.page != Page.player: Rectangle { background: @radial-gradient(circle, root.glow.with-alpha(Theme.light ? 0.28 : 0.2) 0%, root.glow.with-alpha(0) 70%); x: root.width * 0.35; y: -root.height * 0.8; width: root.width; height: root.height * 1.4; }
-
-    Sheet {
-        rise: 0px;
-        active: App.page != Page.player && App.page != Page.detail;
-        Panel {
-            x: 16px;
-            y: 16px;
-            width: 216px;
-            height: parent.height - 32px;
-            background: Theme.panels[App.look.style].with-alpha(0.63);
-            // Zvýraznění přejíždí mezi položkami.
-            Rectangle {
-                property <int> place: App.page == Page.discover ? 1 : App.page == Page.library ? 2 : App.page == Page.addons ? 3 : App.page == Page.settings ? 4 : 0;
-                x: 14px;
-                y: 74px + place * 58px;
-                width: parent.width - 28px;
-                height: 50px;
-                border-radius: 16px;
-                background: Theme.accent;
-                opacity: App.page == Page.search ? 0 : 1;
-                animate y { duration: Theme.enter; easing: Theme.ease-enter; }
-                animate opacity, background { duration: Theme.quick; easing: ease; }
-            }
-            VerticalLayout {
-                padding: 14px;
-                spacing: 8px;
-                alignment: start;
-                Rectangle { height: 52px; Text { x: 14px; text: "Lumen"; color: Theme.text; font-size: 21px; font-weight: 600; } }
-                NavItem { text: T.t("Domů", "Home"); shape: Icons.home; page: Page.home; }
-                NavItem { text: T.t("Objevit", "Discover"); shape: Icons.compass; page: Page.discover; }
-                NavItem { text: T.t("Knihovna", "Library"); shape: Icons.library; page: Page.library; }
-                NavItem { text: T.t("Doplňky", "Addons"); shape: Icons.puzzle; page: Page.addons; }
-                NavItem { text: T.t("Nastavení", "Settings"); shape: Icons.sliders; page: Page.settings; }
-            }
-        }
-        Field {
-            x: 256px + (parent.width - 256px - self.width) / 2;
-            y: 20px;
-            width: min(460px, parent.width - 420px);
-            hint: T.t("Vyhledat nebo vložit odkaz", "Search or paste a link");
-            shape: Icons.search;
-            accepted(text) => { App.search(text); }
-        }
-        RoundButton { x: parent.width - 68px; y: 20px; shape: Icons.full; label: T.t("Celá obrazovka", "Fullscreen"); clicked => { App.toggle-fullscreen(); } }
-        Rectangle {
-            x: 256px;
-            y: 84px;
-            width: parent.width - 256px;
-            height: parent.height - 84px;
-            clip: true;
-            Sheet { active: App.page == Page.home; HomePage { } }
-            Sheet { active: App.page == Page.discover; DiscoverPage { } }
-            Sheet { active: App.page == Page.search; SearchPage { } }
-            Sheet { active: App.page == Page.library; LibraryPage { } }
-            Sheet { active: App.page == Page.addons; AddonsPage { } }
-            Sheet { active: App.page == Page.settings; SettingsPage { } }
-        }
-    }
-    detail-sheet := Sheet {
-        active: App.page == Page.detail;
-        rise: 0px;
-        detail := DetailPage { active: detail-sheet.active; }
-    }
-    player := PlayerPage { visible: App.page == Page.player; }
+    property <bool> browsing: App.page != Page.player && App.page != Page.detail;
+    property <length> scrolled: App.page == Page.home ? -home.content-y : App.page == Page.discover ? -discover.content-y : App.page == Page.search ? -search.content-y : App.page == Page.library ? -library.content-y : App.page == Page.addons ? -addons.content-y : App.page == Page.settings ? -settings.content-y : 0px;
 
     Rectangle {
-        property <float> up: App.toast-on ? 1 : 0;
-        animate up { duration: App.toast-on ? Theme.enter : Theme.leave; easing: Theme.ease-enter; }
-        opacity: up;
-        visible: up > 0;
-        x: (root.width - self.width) / 2;
-        y: App.page == Page.player ? 96px - (1 - up) * 20px : root.height - self.height - 32px + (1 - up) * 20px;
-        width: min(message.preferred-width + 48px, root.width - 64px);
-        height: 48px;
-        border-radius: 24px;
-        background: Theme.raised;
-        border-width: 1px;
-        border-color: App.toast-bad ? Theme.bad : Theme.line;
-        accessible-role: text;
-        accessible-label: App.toast;
-        message := Text { text: App.toast; color: Theme.text; font-size: 14px; font-weight: 500; overflow: elide; width: min(self.preferred-width, parent.width - 48px); }
+        border-radius: root.corner;
+        clip: true;
+        // Při přehrávání je okno průhledné a pod ním leží okno s videem.
+        background: App.page == Page.player ? transparent : Theme.base;
+
+        // Jeviště leží pod všemi stránkami, takže film zůstane i při přechodu na jeho detail.
+        if App.page != Page.player: Rectangle {
+            // Jinde než na úvodu a v detailu z filmu zbývá jen nádech.
+            property <float> veil: App.page == Page.home ? min(0.8, root.scrolled / 500px) : App.page == Page.detail ? (Theme.light ? 0.62 : 0.5) : App.look.ambient ? 0.9 : 1;
+            animate veil { duration: App.page == Page.home && root.scrolled > 0px ? 0ms : Theme.enter; easing: ease-out; }
+            clip: true;
+            Backdrop { hero: App.stage-a; on: !App.stage-second; width: 100%; height: 100%; }
+            Backdrop { hero: App.stage-b; on: App.stage-second; width: 100%; height: 100%; }
+            Rectangle { background: @linear-gradient(90deg, Theme.base.with-alpha(0.86) 0%, Theme.base.with-alpha(0.5) 38%, Theme.base.with-alpha(0) 72%); }
+            Rectangle { background: @linear-gradient(0deg, Theme.base 0%, Theme.base.with-alpha(0.86) 32%, Theme.base.with-alpha(0) 66%); }
+            Rectangle { background: Theme.base.with-alpha(parent.veil); }
+            Rectangle { background: @radial-gradient(circle, root.glow.with-alpha(Theme.light ? 0.24 : 0.16) 0%, root.glow.with-alpha(0) 70%); x: root.width * 0.35; y: -root.height * 0.8; width: root.width; height: root.height * 1.4; }
+        }
+
+        Sheet {
+            rise: 0px;
+            active: root.browsing;
+            Sheet { active: App.page == Page.home; home := HomePage { } }
+            Sheet { active: App.page == Page.discover; discover := DiscoverPage { } }
+            Sheet { active: App.page == Page.search; search := SearchPage { } }
+            Sheet { active: App.page == Page.library; library := LibraryPage { } }
+            Sheet { active: App.page == Page.addons; addons := AddonsPage { } }
+            Sheet { active: App.page == Page.settings; settings := SettingsPage { } }
+
+            // Horní okraj při posouvání uhne obsahu a tlačítka okna zůstanou čitelná.
+            Rectangle {
+                y: 0;
+                height: 110px;
+                opacity: clamp(root.scrolled / 120px, 0, 1);
+                visible: self.opacity > 0;
+                background: @linear-gradient(180deg, Theme.base.with-alpha(0.92) 0%, Theme.base.with-alpha(0.6) 50%, Theme.base.with-alpha(0) 100%);
+            }
+            Rectangle {
+                y: 0;
+                height: 84px;
+                opacity: clamp(1 - root.scrolled / 60px, 0, 1);
+                visible: self.opacity > 0;
+                Text { x: 64px; text: "Lumen"; color: Theme.text; font-size: 22px; font-weight: 600; letter-spacing: -0.4px; }
+            }
+        }
+        detail-sheet := Sheet {
+            active: App.page == Page.detail;
+            rise: 0px;
+            detail := DetailPage { active: detail-sheet.active; }
+        }
+        dock := Dock { up: root.browsing; x: (parent.width - self.width) / 2; y: parent.height - 96px + (1 - self.rise) * 40px; }
+        player := PlayerPage { visible: App.page == Page.player; }
+
+        Rectangle {
+            property <float> up: App.toast-on ? 1 : 0;
+            animate up { duration: App.toast-on ? Theme.enter : Theme.leave; easing: Theme.ease-enter; }
+            opacity: up;
+            visible: up > 0;
+            x: (root.width - self.width) / 2;
+            y: (App.page == Page.player ? 96px : 20px) - (1 - up) * 20px;
+            width: min(message.preferred-width + 48px, root.width - 480px);
+            height: 48px;
+            border-radius: 24px;
+            background: Theme.raised;
+            border-width: 1px;
+            border-color: App.toast-bad ? Theme.bad : Theme.line;
+            accessible-role: text;
+            accessible-label: App.toast;
+            message := Text { text: App.toast; color: Theme.text; font-size: 14px; font-weight: 500; overflow: elide; width: min(self.preferred-width, parent.width - 48px); }
+        }
+
+        // Za horní okraj se okno přenáší, dvojklik ho zvětší.
+        TouchArea {
+            x: 130px;
+            width: parent.width - 330px;
+            height: 44px;
+            enabled: !App.fullscreen;
+            moved => { if self.pressed { App.drag-window(); } }
+            double-clicked => { App.maximize-window(); }
+        }
+        WindowButtons {
+            property <float> show: App.page == Page.player ? player.hud : 1;
+            x: parent.width - self.width - 20px;
+            y: 18px;
+            width: self.preferred-width;
+            height: 36px;
+            opacity: show;
+            visible: show > 0;
+        }
+    }
+
+    // Hrana okna: nahoře chytá barvu filmu, dolů se ztrácí.
+    if root.framed: Rectangle {
+        border-radius: root.corner;
+        border-width: 2px / root.zoom;
+        border-color: App.page == Page.player ? @linear-gradient(180deg, #ffffff3d 0%, #ffffff1f 100%) : @linear-gradient(165deg, root.glow.with-alpha(0.75) 0%, Theme.ink.with-alpha(0.2) 45%, root.glow.with-alpha(0.28) 100%);
     }
 }

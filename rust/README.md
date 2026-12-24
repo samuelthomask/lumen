@@ -13,7 +13,8 @@ cargo build --release -p lumen
 ```
 
 Vedle `lumen.exe` musí ležet `libmpv-2.dll` (odkud ji vzít, říká `installer/THIRD-PARTY-SOURCES.md`).
-Hotové sestavení dělá GitHub Actions, úloha **Rust Windows**, artefakt `Lumen-Windows`.
+Hotové sestavení dělá GitHub Actions, úloha **Rust Windows**, artefakty `Lumen-Instalator` a `Lumen-Windows` (bez instalace).
+Instalátor popisuje `installer/lumen.iss` (Inno Setup 6).
 
 Klíč TMDB se zadává v Nastavení, nebo při sestavení proměnnou `LUMEN_TMDB_KEY`.
 Data jsou v `%LOCALAPPDATA%\LumenRust`; jinou složku určí proměnná `LUMEN_DATA`.

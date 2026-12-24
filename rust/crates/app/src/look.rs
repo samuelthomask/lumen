@@ -87,12 +87,29 @@ impl Lumen {
         }
     }
 
-    pub fn show_cursor(&self, on: bool) {
+    fn with_window(&self, f: impl FnOnce(&slint::winit_030::winit::window::Window)) {
         use slint::winit_030::WinitWindowAccessor;
         if let Some(ui) = self.ui.upgrade() {
-            ui.window()
-                .with_winit_window(|window| window.set_cursor_visible(on));
+            ui.window().with_winit_window(|window| f(window));
         }
+    }
+
+    pub fn drag_window(&self) {
+        self.with_window(|window| {
+            let _ = window.drag_window();
+        });
+    }
+
+    pub fn minimize_window(&self) {
+        self.with_window(|window| window.set_minimized(true));
+    }
+
+    pub fn maximize_window(&self) {
+        self.with_window(|window| window.set_maximized(!window.is_maximized()));
+    }
+
+    pub fn show_cursor(&self, on: bool) {
+        self.with_window(|window| window.set_cursor_visible(on));
     }
 }
 

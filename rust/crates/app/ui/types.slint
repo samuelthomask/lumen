@@ -16,7 +16,12 @@ export global App {
     in property <bool> toast-bad;
     in property <bool> toast-on;
     in property <Look> look: { style: 0, accent: 1, ambient: true, motion: true, size: 100, hud-size: 100, hud-clear: 65, hud-hide: 1000 };
-    in-out property <int> hero-index;
+    // Jeviště: film přes celé okno. Dvě vrstvy se střídají, aby se prolnuly.
+    in property <Hero> stage-a;
+    in property <Hero> stage-b;
+    in property <bool> stage-second;
+    // Myš je na plakátu, film na jevišti se sám nemění.
+    in property <bool> peeking;
 
     in property <[Hero]> heroes;
     in property <[Row]> rows;
@@ -68,10 +73,14 @@ export global App {
     in property <[Choice]> audio-tracks;
     in property <[Choice]> subtitle-tracks;
     in property <bool> fullscreen;
+    in property <bool> maximized;
 
     callback go(Page);
     callback back();
     callback open(string);
+    callback peek(Tile, bool);
+    callback show-hero(int);
+    callback next-hero();
     callback search(string);
     callback choose-kind(string);
     callback choose-catalog(string);
@@ -101,6 +110,10 @@ export global App {
     callback subtitles-from-file();
     callback toggle-fullscreen();
     callback stop();
+    callback drag-window();
+    callback minimize-window();
+    callback maximize-window();
+    callback close-window();
     callback set-look(string, int);
     callback reset-look();
     callback show-cursor(bool);

@@ -3,6 +3,8 @@
 use slint::platform::WindowEvent;
 use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
 use slint::{ComponentHandle, Timer};
+#[cfg(windows)]
+use winit::platform::windows::{CornerPreference, WindowExtWindows};
 
 use crate::{App, Main, Page};
 
@@ -51,12 +53,27 @@ pub fn follow_window(ui: &Main) {
             let weak = weak.clone();
             Timer::single_shot(std::time::Duration::ZERO, move || {
                 if let Some(ui) = weak.upgrade() {
+                    own_frame(&ui);
                     apply(&ui);
                 }
             });
         }
         EventResult::Propagate
     });
+}
+
+/// Windows okno nezaoblí ani neorámuje, to si kreslí rozhraní samo.
+fn own_frame(ui: &Main) {
+    let maximized = ui.window().with_winit_window(|window| {
+        #[cfg(windows)]
+        {
+            window.set_corner_preference(CornerPreference::DoNotRound);
+            window.set_border_color(None);
+        }
+        window.is_maximized()
+    });
+    ui.global::<App>()
+        .set_maximized(maximized.unwrap_or_default());
 }
 
 /// Měřítko = velikost okna krát volba uživatele; přehrávač má vlastní.

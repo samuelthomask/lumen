@@ -9,10 +9,9 @@ use lumen_store::{Store, Title};
 use slint::{ModelRc, SharedString};
 
 use crate::browse::{choice, facts, model, patch};
-use crate::images::tint;
 use crate::lumen::{Entry, Lumen};
 use crate::playback::Request;
-use crate::{Episode, Hero, Page, SourceRow};
+use crate::{Episode, Page, SourceRow};
 
 #[derive(Default)]
 pub struct Detail {
@@ -111,7 +110,8 @@ impl Lumen {
         });
         self.show_in_library();
         self.show_sources();
-        self.load_background(turn, &entry.title);
+        // Obrázek z plakátu nebo jeviště se ukáže hned, velký se doplní.
+        self.stage_entry(entry.clone(), None);
         self.push(Page::Detail);
         self.focus_detail();
 
@@ -244,21 +244,14 @@ impl Lumen {
             (detail.turn, same)
         };
         self.app(|app| {
-            let old: Hero = app.get_title();
-            app.set_title(Hero {
-                image: old.image,
-                loaded: old.loaded,
-                tint: old.tint,
-                tinted: old.tinted,
-                ..self.hero(entry.clone())
-            });
+            app.set_title(self.hero(entry.clone()));
             app.set_genres_text(genres.join(", ").into());
             app.set_cast_text(cast.join(", ").into());
             app.set_directors_text(directors.join(", ").into());
         });
         self.show_in_library();
         if !same_background {
-            self.load_background(turn, &entry.title);
+            self.stage_entry(entry.clone(), None);
         }
         if !logo.is_empty() {
             let logo = logo.to_owned();
@@ -273,33 +266,6 @@ impl Lumen {
                 }
             });
         }
-    }
-
-    fn load_background(self: &Rc<Self>, turn: u64, title: &Title) {
-        let url = if title.background.is_empty() {
-            title.poster.clone()
-        } else {
-            title.background.clone()
-        };
-        if url.is_empty() {
-            return;
-        }
-        self.spawn(async move |lumen| {
-            if let Some(image) = lumen.images.large(&url).await
-                && lumen.detail.borrow().turn == turn
-            {
-                let tint = tint(&image);
-                lumen.app(|app| {
-                    app.set_title(Hero {
-                        tint: tint.unwrap_or_default(),
-                        tinted: tint.is_some(),
-                        image,
-                        loaded: true,
-                        ..app.get_title()
-                    })
-                });
-            }
-        });
     }
 
     // ---------- Knihovna ----------

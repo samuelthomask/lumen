@@ -20,11 +20,12 @@ export component RoundButton inherits Rectangle {
     in property <bool> active;
     // Bez podkladu, dokud na něj nenajede myš.
     in property <bool> bare;
+    in property <bool> danger;
     callback clicked;
     width: size;
     height: size;
     border-radius: size / 2;
-    background: active ? Theme.accent : touch.has-hover || focus.has-focus ? Theme.glass-hover : bare ? Theme.ink.with-alpha(0) : Theme.glass;
+    background: active ? Theme.accent : danger && touch.has-hover ? #e5484d : touch.has-hover || focus.has-focus ? Theme.glass-hover : bare ? Theme.ink.with-alpha(0) : Theme.glass;
     transform-scale: touch.pressed ? 0.92 : 1;
     animate transform-scale { duration: Theme.press; easing: Theme.ease-enter; }
     animate background { duration: Theme.quick; easing: ease; }
@@ -164,57 +165,71 @@ export component Field inherits Rectangle {
     }
 }
 
+// Plakát bez rámečku: obraz a pod ním název. Pod myší se nadzvedne.
 export component Card inherits Rectangle {
     in property <Tile> tile;
     // Pořadí v řádku: sousední dlaždice nabíhají těsně po sobě.
     in property <int> order;
+    // Pod myší ukáže svůj film na jevišti.
+    in property <bool> peeks;
     property <bool> lit: touch.has-hover || focus.has-focus;
+    changed lit => { if root.peeks { App.peek(root.tile, root.lit); } }
     property <float> birth: 0;
     animate birth { duration: Theme.enter; delay: Theme.motion ? min(root.order, 8) * 30ms : 0ms; easing: Theme.ease-enter; }
     init => { root.birth = 1; }
     opacity: birth;
-    border-radius: 16px;
-    clip: true;
-    background: Theme.placeholder;
-    transform-scale: touch.pressed ? 0.975 : 1;
-    animate transform-scale { duration: Theme.press; easing: Theme.ease-enter; }
     accessible-role: button;
     accessible-label: tile.name;
     accessible-action-default => { App.open(root.tile.key); }
-    Image {
-        source: root.tile.image;
-        image-fit: cover;
-        width: 100%;
-        height: 100%;
-        opacity: root.tile.loaded ? 1 : 0;
-        transform-scale: root.lit ? 1.06 : 1;
-        animate opacity { duration: Theme.enter; easing: ease-out; }
-        animate transform-scale { duration: Theme.motion ? 420ms : 0ms; easing: Theme.ease-enter; }
-    }
     Rectangle {
-        y: parent.height - self.height;
-        height: 84px;
-        background: @linear-gradient(180deg, #00000000 0%, #000000dd 100%);
+        y: root.lit ? -6px : 0px;
+        animate y { duration: Theme.enter; easing: Theme.ease-enter; }
+        height: parent.width * 9 / 16;
+        transform-scale: touch.pressed ? 0.975 : 1;
+        animate transform-scale { duration: Theme.press; easing: Theme.ease-enter; }
+        Rectangle {
+            border-radius: 18px;
+            clip: true;
+            background: Theme.placeholder;
+            Image {
+                source: root.tile.image;
+                image-fit: cover;
+                width: 100%;
+                height: 100%;
+                opacity: root.tile.loaded ? 1 : 0;
+                transform-scale: root.lit ? 1.06 : 1;
+                animate opacity { duration: Theme.enter; easing: ease-out; }
+                animate transform-scale { duration: Theme.motion ? 420ms : 0ms; easing: Theme.ease-enter; }
+            }
+        }
+        if root.tile.progress > 0: Rectangle {
+            x: 14px;
+            y: parent.height - 16px;
+            width: parent.width - 28px;
+            height: 4px;
+            border-radius: 2px;
+            background: #00000080;
+            Rectangle { x: 0; width: parent.width * root.tile.progress; border-radius: 2px; background: App.look.accent == 0 ? white : Theme.accent; }
+        }
+        Rectangle {
+            border-radius: 18px;
+            border-width: 2px;
+            border-color: root.lit ? Theme.accent : Theme.accent.with-alpha(0);
+            animate border-color { duration: Theme.quick; easing: ease; }
+        }
     }
-    VerticalLayout {
-        alignment: end;
-        padding: 14px;
-        spacing: 2px;
-        Text { text: root.tile.name; color: white; font-size: 16px; font-weight: 600; overflow: elide; }
-        if root.tile.note != "": Text { text: root.tile.note; color: #ffffffa8; font-size: 13px; overflow: elide; }
+    Text {
+        x: 2px;
+        y: parent.width * 9 / 16 + 10px;
+        width: parent.width - 4px;
+        text: root.tile.name;
+        color: root.lit ? Theme.text : Theme.ink.with-alpha(0.82);
+        animate color { duration: Theme.quick; easing: ease; }
+        font-size: 15px;
+        font-weight: 600;
+        overflow: elide;
     }
-    if tile.progress > 0: Rectangle {
-        y: parent.height - 4px;
-        height: 4px;
-        background: #ffffff33;
-        Rectangle { x: 0; width: parent.width * root.tile.progress; background: App.look.accent == 0 ? white : Theme.accent; }
-    }
-    Rectangle {
-        border-radius: 16px;
-        border-width: 2px;
-        border-color: root.lit ? (App.look.accent == 0 ? white : Theme.accent) : #ffffff00;
-        animate border-color { duration: Theme.quick; easing: ease; }
-    }
+    Text { x: 2px; y: parent.width * 9 / 16 + 31px; width: parent.width - 4px; text: root.tile.note; color: Theme.dim; font-size: 13px; overflow: elide; }
     focus := FocusScope {
         key-pressed(event) => {
             if event.text == Key.Return { App.open(root.tile.key); return accept; }
@@ -272,13 +287,22 @@ export component Rise inherits Rectangle {
     min-height: inner.min-height;
 }
 
+// Řada přes celou šířku okna, plakáty vyjíždějí až za jeho okraj.
 export component Shelf inherits Rectangle {
     in property <Row> shelf;
-    property <length> step: 296px;
-    height: 226px;
-    Text { x: 6px; y: 0; text: root.shelf.title; color: Theme.text; font-size: 21px; font-weight: 600; width: parent.width - 120px; overflow: elide; }
-    RoundButton { x: parent.width - 76px; y: 0; size: 32px; shape: Icons.back; label: T.t("Posunout zpět", "Scroll back"); clicked => { line.move(1); } }
-    RoundButton { x: parent.width - 38px; y: 0; size: 32px; shape: Icons.next; label: T.t("Posunout dál", "Scroll on"); clicked => { line.move(-1); } }
+    in property <length> side: 64px;
+    property <length> step: 308px;
+    property <length> card: step - 24px;
+    height: 58px + card * 9 / 16 + 54px;
+    Text { x: root.side; y: 0; text: root.shelf.title; color: Theme.text; font-size: 22px; font-weight: 600; width: parent.width - root.side * 2 - 100px; overflow: elide; }
+    if line.content-width > line.width: Rectangle {
+        x: parent.width - root.side - 76px;
+        y: -4px;
+        width: 76px;
+        height: 36px;
+        RoundButton { x: 0; size: 36px; bare: true; shape: Icons.back; label: T.t("Posunout zpět", "Scroll back"); clicked => { line.move(1); } }
+        RoundButton { x: 40px; size: 36px; bare: true; shape: Icons.next; label: T.t("Posunout dál", "Scroll on"); clicked => { line.move(-1); } }
+    }
     line := Flickable {
         property <bool> gliding;
         function move(direction: int) {
@@ -289,24 +313,25 @@ export component Shelf inherits Rectangle {
         // Animuje se jen posun tlačítky, kolečko a tažení mají vlastní dojezd.
         stop := Timer { interval: 450ms; running: false; triggered => { line.gliding = false; self.running = false; } }
         animate content-x { duration: line.gliding && Theme.motion ? 400ms : 0ms; easing: Theme.ease-enter; }
-        y: 44px;
-        height: 160px;
-        content-width: max(self.width, root.shelf.tiles.length * root.step);
-        for tile[i] in root.shelf.tiles: Card { x: i * root.step; y: 0; width: root.step - 14px; height: 158px; tile: tile; order: i; }
+        y: 38px;
+        height: parent.height - 38px;
+        content-width: max(self.width, root.shelf.tiles.length * root.step - 24px + 2 * root.side);
+        for tile[i] in root.shelf.tiles: Card { x: root.side + i * root.step; y: 12px; width: root.card; height: root.card * 9 / 16 + 54px; tile: tile; order: i; peeks: true; }
     }
 }
 
 export component Grid inherits Rectangle {
     in property <[Tile]> tiles;
-    property <int> columns: max(1, floor(self.width / 270px));
-    property <length> cell: self.width / columns;
-    property <length> line: (cell - 14px) * 9 / 16 + 14px;
+    property <length> gap: 26px;
+    property <int> columns: max(1, floor((self.width + gap) / 290px));
+    property <length> cell: (self.width + gap) / columns;
+    property <length> line: (cell - gap) * 9 / 16 + 54px + 22px;
     height: ceil(tiles.length / columns) * line;
     for tile[i] in root.tiles: Card {
         x: mod(i, root.columns) * root.cell;
-        y: floor(i / root.columns) * root.line;
-        width: root.cell - 14px;
-        height: root.line - 14px;
+        y: floor(i / root.columns) * root.line + 6px;
+        width: root.cell - root.gap;
+        height: root.line - 22px;
         tile: tile;
         order: mod(i, root.columns);
     }
@@ -334,8 +359,9 @@ export component Body inherits Text {
 
 export component Heading inherits Text {
     color: Theme.text;
-    font-size: 26px;
+    font-size: 42px;
     font-weight: 600;
+    letter-spacing: -0.8px;
 }
 
 export component Toggle inherits Rectangle {

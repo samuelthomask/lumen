@@ -111,7 +111,7 @@ export component PlayerPage inherits Rectangle {
     property <bool> over-controls;
     property <bool> shown: awake || App.paused || menu != 0;
     // 1 = ovládání je celé vidět, 0 = schované.
-    property <float> hud: shown ? 1 : 0;
+    out property <float> hud: shown ? 1 : 0;
     animate hud { duration: root.shown ? Theme.quick : Theme.motion ? 220ms : 0ms; easing: Theme.ease-enter; }
     property <float> solid: 1 - App.look.hud-clear / 100;
 
@@ -120,7 +120,7 @@ export component PlayerPage inherits Rectangle {
         sleep.restart();
     }
     public function pointer-moved(x: length, y: length) {
-        root.over-controls = y > root.height - 136px || (y < 84px && x < 84px);
+        root.over-controls = y > root.height - 136px || (y < 84px && (x < 84px || x > root.width - 200px));
         root.wake();
     }
     // Myš odjela z okna: není na co čekat.
@@ -196,7 +196,7 @@ export component PlayerPage inherits Rectangle {
             VerticalLayout {
                 x: 80px;
                 y: 18px;
-                width: parent.width - 104px;
+                width: parent.width - 300px;
                 height: 48px;
                 alignment: center;
                 Text { text: App.playing-name; color: white; font-size: 18px; font-weight: 600; overflow: elide; }

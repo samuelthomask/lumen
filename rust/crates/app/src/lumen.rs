@@ -147,8 +147,15 @@ impl Lumen {
         self.app(|app| app.set_page(page));
         self.resize_now();
         match page {
+            Page::Home => self.open_stage(),
             Page::Library => self.refresh_library(),
             Page::Discover => self.open_discover(),
+            // Hned se dá psát.
+            Page::Search => {
+                if let Some(ui) = self.ui.upgrade() {
+                    ui.invoke_focus_search();
+                }
+            }
             _ => {}
         }
     }
@@ -169,6 +176,7 @@ impl Lumen {
         self.app(|app| app.set_page(page));
         self.resize_now();
         self.focus_detail();
+        self.open_stage();
         self.refresh_library();
     }
 
@@ -178,6 +186,13 @@ impl Lumen {
             && ui.global::<App>().get_page() == Page::Detail
         {
             ui.invoke_focus_detail();
+        }
+    }
+
+    /// Když nabídka dorazila při otevřeném detailu, jeviště na ni ještě čeká.
+    fn open_stage(&self) {
+        if self.app(|app| app.get_page() == Page::Home) {
+            self.first_hero();
         }
     }
 
@@ -214,6 +229,9 @@ impl Lumen {
         on!(on_go, |lumen, page| lumen.go(page));
         on!(on_back, |lumen| lumen.back());
         on!(on_open, |lumen, key| lumen.open(&key));
+        on!(on_peek, |lumen, tile, on| lumen.peek(tile, on));
+        on!(on_show_hero, |lumen, index| lumen.show_hero(index));
+        on!(on_next_hero, |lumen| lumen.next_hero());
         on!(on_search, |lumen, text| lumen.search(&text));
         on!(on_choose_kind, |lumen, id| lumen.choose_kind(&id));
         on!(on_choose_catalog, |lumen, id| lumen.choose_catalog(&id));
@@ -244,6 +262,14 @@ impl Lumen {
             .set_look(&name, value));
         on!(on_reset_look, |lumen| lumen.reset_look());
         on!(on_show_cursor, |lumen, on| lumen.show_cursor(on));
+        on!(on_drag_window, |lumen| lumen.drag_window());
+        on!(on_minimize_window, |lumen| lumen.minimize_window());
+        on!(on_maximize_window, |lumen| lumen.maximize_window());
+        on!(on_close_window, |lumen| {
+            if let Some(ui) = lumen.ui.upgrade() {
+                let _ = ui.hide();
+            }
+        });
         on!(on_stop, |lumen| lumen.leave_player());
         on!(on_save_tmdb, |lumen, key| {
             if lumen

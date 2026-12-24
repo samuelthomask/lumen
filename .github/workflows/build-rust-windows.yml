@@ -49,6 +49,8 @@ jobs:
       - name: Sestavení
         env:
           LUMEN_TMDB_KEY: ${{ secrets.LUMEN_TMDB_KEY }}
+          # Ať aplikace nepotřebuje doinstalovat knihovny Visual C++.
+          RUSTFLAGS: -C target-feature=+crt-static
         run: |
           cargo build --release -p lumen --locked
           New-Item dist/Lumen -ItemType Directory -Force | Out-Null
@@ -56,15 +58,34 @@ jobs:
           Copy-Item mpv/libmpv-2.dll dist/Lumen
           Copy-Item LICENSE.txt, crates/app/ui/fonts/Inter-LICENSE-OFL.txt, ../installer/THIRD-PARTY-SOURCES.md dist/Lumen
 
-      # Spustí hotový balíček tak, jak ho dostane uživatel, a pustí v něm červené video.
-      - name: Přehrávání v aplikaci
+      - name: Instalátor
         run: |
-          ./scripts/check-playback.ps1 dist/Lumen/Lumen.exe
+          $version = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages.Where({ $_.name -eq "lumen" }).version
+          & "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe" /Q "/DAppVersion=$version" installer/lumen.iss
+          if ($LASTEXITCODE -ne 0) { throw "instalátor se nesestavil" }
+
+      # Nainstaluje Lumen tak, jak ho dostane uživatel, pustí v něm červené video a zase ho odinstaluje.
+      - name: Instalace a přehrávání
+        run: |
+          $folder = "$env:LOCALAPPDATA/Programs/Lumen Player"
+          $setup = Start-Process dist/setup/Lumen-Setup.exe "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /TASKS=desktop" -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "instalace skončila s kódem $($setup.ExitCode)" }
+          $links = "$([Environment]::GetFolderPath('Programs'))/Lumen Player.lnk", "$([Environment]::GetFolderPath('Desktop'))/Lumen Player.lnk"
+          foreach ($file in @("$folder/Lumen.exe", "$folder/libmpv-2.dll") + $links) { if (-not (Test-Path $file)) { throw "chybí $file" } }
+          ./scripts/check-playback.ps1 "$folder/Lumen.exe"
+          Start-Process "$folder/unins000.exe" "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait
+          Start-Sleep 3
+          foreach ($file in @("$folder/Lumen.exe") + $links) { if (Test-Path $file) { throw "po odinstalaci zůstalo $file" } }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lumen-Instalator
+          path: rust/dist/setup
 
       - uses: actions/upload-artifact@v4
         with:
           name: Lumen-Windows
-          path: rust/dist
+          path: rust/dist/Lumen
 
   overlay:
     runs-on: windows-latest

@@ -24,9 +24,14 @@ function Get-Pixels($window) {
   $middle = $shot.GetPixel($shot.Width / 2, $shot.Height / 2)
   # Panel ovládání dole je průsvitný: červené video pod ním ztmavne.
   $panel = $shot.GetPixel($shot.Width / 2, $shot.Height - 60)
-  [pscustomobject]@{ Size = $shot.Size; Middle = $middle; Panel = $panel }
+  # Roh okna je vykrojený, vidět je bílá plocha za ním.
+  $corner = $shot.GetPixel(2, 2)
+  [pscustomobject]@{ Corner = $corner; Size = $shot.Size; Middle = $middle; Panel = $panel }
 }
 
+$behind = New-Object Windows.Forms.Form -Property @{ BackColor = "White"; FormBorderStyle = "None"; WindowState = "Maximized"; ShowInTaskbar = $false }
+$behind.Show()
+[Windows.Forms.Application]::DoEvents()
 # Čtvercové video má černé pruhy jen po stranách, pod lištou je vždy obraz.
 $app = Start-Process $Exe "av://lavfi:color=c=red:s=720x720" -PassThru
 try {
@@ -36,6 +41,7 @@ try {
   [Win]::MoveWindow($app.MainWindowHandle, 0, 0, 1000, 700, $true) | Out-Null
   Start-Sleep 3
   foreach ($step in "okno", "celá obrazovka", "zpět v okně") {
+    [Windows.Forms.Application]::DoEvents()
     $app.Refresh()
     if ($app.HasExited) { throw "Lumen skončil s kódem $($app.ExitCode)" }
     [Win]::SetForegroundWindow($app.MainWindowHandle) | Out-Null
@@ -45,8 +51,9 @@ try {
     $shown = Get-Pixels $app.MainWindowHandle
     Start-Sleep -Milliseconds 1500
     $gone = Get-Pixels $app.MainWindowHandle
-    echo "::notice::${step} $($shown.Size): video $($hidden.Middle.R), lišta $($shown.Panel.R), po schování $($gone.Panel.R)"
+    echo "::notice::${step} $($shown.Size): video $($hidden.Middle.R), lišta $($shown.Panel.R), po schování $($gone.Panel.R), roh $($hidden.Corner.R)"
     if ($hidden.Middle.R -lt 200 -or $hidden.Middle.G -gt 60) { throw "${step}: video není vidět" }
+    if (($hidden.Corner.R -gt 200) -ne ($step -ne "celá obrazovka")) { throw "${step}: rohy okna nesedí" }
     if ($shown.Panel.R -gt 190 -or $shown.Panel.R -lt 30) { throw "${step}: lišta není průsvitná" }
     if ($gone.Panel.R -lt 240) { throw "${step}: lišta se neschovala" }
   }
@@ -54,5 +61,6 @@ try {
   $app.CloseMainWindow() | Out-Null
   if (-not $app.WaitForExit(10000)) { throw "Lumen se nezavřel" }
 } finally {
+  $behind.Close()
   if (-not $app.HasExited) { $app.Kill() }
 }
